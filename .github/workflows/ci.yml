@@ -1,0 +1,106 @@
+name: Main CI-pipeline
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Detect .NET project
+        id: project
+        shell: bash
+        run: |
+          if [[ -f SpaceFleets.slnx ]]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          elif [[ -d src || -d tests ]]; then
+            echo "::error::Source code exists without SpaceFleets.slnx"
+            exit 1
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "Harness-only stage: no .NET project yet."
+          fi
+
+      - name: Setup .NET 10
+        if: steps.project.outputs.exists == 'true'
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Verify harness
+        run: python3 .codex/hooks/harness_gate.py verify
+
+      - name: Restore dependencies
+        if: steps.project.outputs.exists == 'true'
+        run: dotnet restore SpaceFleets.slnx
+
+      - name: Check formatting
+        if: steps.project.outputs.exists == 'true'
+        run: dotnet format SpaceFleets.slnx --verify-no-changes --no-restore
+
+      - name: Build
+        if: steps.project.outputs.exists == 'true'
+        run: dotnet build SpaceFleets.slnx --configuration Release --no-restore -p:ContinuousIntegrationBuild=true
+
+      - name: Test with coverage
+        if: steps.project.outputs.exists == 'true'
+        run: |
+          dotnet test SpaceFleets.slnx \
+            --configuration Release \
+            --no-build \
+            --collect:"XPlat Code Coverage" \
+            --settings .github/coverage.runsettings \
+            --results-directory artifacts/coverage
+
+      - name: Validate coverage reports
+        if: steps.project.outputs.exists == 'true'
+        shell: bash
+        run: |
+          expected=$(find tests -type f -name '*.Tests.csproj' | wc -l | tr -d '[:space:]')
+          actual=$(find artifacts/coverage -type f -name 'coverage.cobertura.xml' | wc -l | tr -d '[:space:]')
+
+          echo "Test projects: $expected"
+          echo "Coverage reports: $actual"
+
+          if [[ "$expected" -eq 0 || "$actual" -ne "$expected" ]]; then
+            echo "::error::Missing or unexpected coverage reports"
+            exit 1
+          fi
+
+      - name: Validate production modules
+        if: steps.project.outputs.exists == 'true'
+        run: python3 .github/scripts/check_coverage_modules.py
+
+      - name: Enforce 100% coverage
+        if: steps.project.outputs.exists == 'true'
+        shell: bash
+        run: |
+          dotnet tool install dotnet-reportgenerator-globaltool \
+            --version 5.5.12 \
+            --tool-path "$RUNNER_TEMP/reporttools"
+
+          "$RUNNER_TEMP/reporttools/reportgenerator" \
+            "-reports:artifacts/coverage/**/coverage.cobertura.xml" \
+            "-targetdir:artifacts/coverage-report" \
+            "-reporttypes:Cobertura;MarkdownSummaryGithub" \
+            "-assemblyfilters:+SpaceFleets.*;-*.Tests" \
+            "--minimumCoverageThresholds:lineCoverage=100" \
+            "--minimumCoverageThresholds:branchCoverage=100"
+
+      - name: Publish job summary
+        if: always() && steps.project.outputs.exists == 'true'
+        shell: bash
+        run: |
+          if [[ -f artifacts/coverage-report/SummaryGithub.md ]]; then
+            cat artifacts/coverage-report/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"
+          fi
