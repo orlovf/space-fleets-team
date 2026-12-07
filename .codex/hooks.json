@@ -1,0 +1,31 @@
+{
+  "description": "Codex harness verification",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -c \"import pathlib,runpy; p=next((d/'.codex/hooks/harness_gate.py' for d in (pathlib.Path.cwd(),*pathlib.Path.cwd().parents) if (d/'.codex/hooks/harness_gate.py').is_file()),None); runpy.run_path(str(p),run_name='__main__') if p else print('{}')\"",
+            "commandWindows": "python -c \"import pathlib,runpy; p=next((d/'.codex/hooks/harness_gate.py' for d in (pathlib.Path.cwd(),*pathlib.Path.cwd().parents) if (d/'.codex/hooks/harness_gate.py').is_file()),None); runpy.run_path(str(p),run_name='__main__') if p else print('{}')\"",
+            "timeout": 30,
+            "statusMessage": "Recording repository state"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -c \"import pathlib,runpy; p=next((d/'.codex/hooks/harness_gate.py' for d in (pathlib.Path.cwd(),*pathlib.Path.cwd().parents) if (d/'.codex/hooks/harness_gate.py').is_file()),None); runpy.run_path(str(p),run_name='__main__') if p else print('{}')\"",
+            "commandWindows": "python -c \"import pathlib,runpy; p=next((d/'.codex/hooks/harness_gate.py' for d in (pathlib.Path.cwd(),*pathlib.Path.cwd().parents) if (d/'.codex/hooks/harness_gate.py').is_file()),None); runpy.run_path(str(p),run_name='__main__') if p else print('{}')\"",
+            "timeout": 30,
+            "statusMessage": "Checking verification evidence"
+          }
+        ]
+      }
+    ]
+  }
+}
