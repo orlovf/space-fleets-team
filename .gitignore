@@ -1,0 +1,27 @@
+# Локальные настройки и секреты
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# macOS
+.DS_Store
+
+# VS Code
+.vscode/
+
+# Временные отчёты замера токенов
+/token-benchmark.json
+/caveman-benchmark.json
+
+# .NET
+[Bb]in/
+[Oo]bj/
+TestResults/
+.vs/
+*.csproj.user
