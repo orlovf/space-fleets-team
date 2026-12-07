@@ -1,3 +1,6 @@
 {
-  "commands": []
+  "commands": [
+    ["dotnet", "build", "SpaceFleets.slnx"],
+    ["dotnet", "test", "SpaceFleets.slnx", "--no-build"]
+  ]
 }
