@@ -1,0 +1,74 @@
+name: Main CI-pipeline
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main, chore/ci-coverage]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Detect .NET project
+        id: project
+        run: python3 .github/scripts/check_coverage_modules.py --detect >> "$GITHUB_OUTPUT"
+
+      - name: Check CI infrastructure
+        run: |
+          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.11
+          python3 -m unittest discover -s .github/scripts -v
+
+      - name: Setup .NET 10
+        if: steps.project.outputs.exists == 'true'
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Verify harness
+        run: python3 .codex/hooks/harness_gate.py verify
+
+      - name: Restore dependencies
+        if: steps.project.outputs.exists == 'true'
+        run: |
+          [[ "$(dotnet --version)" == 10.0.* ]] || { echo "::error::.NET 10 SDK is required"; exit 1; }
+          dotnet restore SpaceFleets.slnx -p:Configuration=Release -p:ContinuousIntegrationBuild=true
+
+      - name: Check formatting
+        if: steps.project.outputs.exists == 'true'
+        env:
+          Configuration: Release
+          ContinuousIntegrationBuild: 'true'
+        run: dotnet format SpaceFleets.slnx --verify-no-changes --no-restore
+
+      - name: Build
+        if: steps.project.outputs.exists == 'true'
+        run: dotnet build SpaceFleets.slnx --configuration Release --no-restore -p:ContinuousIntegrationBuild=true
+
+      - name: Test and enforce 100% line and branch coverage
+        if: steps.project.outputs.exists == 'true'
+        run: python3 .github/scripts/check_coverage_modules.py --results "$RUNNER_TEMP/space-fleets-coverage"
+
+      - name: Generate coverage summary
+        if: steps.project.outputs.exists == 'true'
+        run: |
+          dotnet tool install dotnet-reportgenerator-globaltool \
+            --version 5.5.12 \
+            --tool-path "$RUNNER_TEMP/reporttools"
+
+          report_dir="$RUNNER_TEMP/space-fleets-coverage-report"
+          "$RUNNER_TEMP/reporttools/reportgenerator" \
+            "-reports:$RUNNER_TEMP/space-fleets-coverage/test-*/*/coverage.opencover.xml" \
+            "-targetdir:$report_dir" \
+            "-reporttypes:Cobertura;MarkdownSummaryGithub"
+
+          test -s "$report_dir/Cobertura.xml"
+          cat "$report_dir/SummaryGithub.md" >> "$GITHUB_STEP_SUMMARY"
