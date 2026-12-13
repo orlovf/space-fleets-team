@@ -1,8 +1,10 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/SpaceFleets.Contracts/SpaceFleets.Contracts.csproj" />
+    <Project Path="src/SpaceFleets.Matchmaking/SpaceFleets.Matchmaking.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/SpaceFleets.Contracts.Tests/SpaceFleets.Contracts.Tests.csproj" />
+    <Project Path="tests/SpaceFleets.Matchmaking.Tests/SpaceFleets.Matchmaking.Tests.csproj" />
   </Folder>
 </Solution>
