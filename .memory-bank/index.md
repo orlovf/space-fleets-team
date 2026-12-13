@@ -20,6 +20,6 @@
 - [Дорожная карта](../docs/ai/ROADMAP.md)
 - [Решения](../docs/ai/DECISIONS.md)
 - [Event Storming](../docs/ai/EVENTS.md)
-- [Ошибки и проверки](../docs/ai/GOTCHAS.md)
+- [Границы и состояние контрактов F-01](../docs/ai/CONTRACTS.md)
 <!-- fleet-memory:end -->
 - [Стек, состав solution и команды сборки](../docs/ai/rules/stack.md)
