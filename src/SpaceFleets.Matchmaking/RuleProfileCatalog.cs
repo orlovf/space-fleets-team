@@ -8,7 +8,7 @@ namespace SpaceFleets.Matchmaking;
 
 public sealed class RuleProfileCatalog
 {
-    private static readonly IComparer<RuleProfileKey> ProfileOrder =
+    internal static readonly IComparer<RuleProfileKey> ProfileOrder =
         Comparer<RuleProfileKey>.Create((left, right) =>
         {
             var ids = StringComparer.Ordinal.Compare(left.ProfileId, right.ProfileId);
