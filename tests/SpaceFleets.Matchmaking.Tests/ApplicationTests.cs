@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using SpaceFleets.Contracts;
 using Xunit;
+using ApplicationId = SpaceFleets.Contracts.ApplicationId;
 
 namespace SpaceFleets.Matchmaking.Tests;
 
