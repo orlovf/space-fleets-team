@@ -2,6 +2,16 @@ using SpaceFleets.Contracts;
 
 namespace SpaceFleets.Matchmaking;
 
-public enum MatchmakingEventKind { RulesConfirmed, ApplicationSubmitted, ApplicationWithdrawn }
+public enum MatchmakingEventKind
+{
+    RulesConfirmed, ApplicationSubmitted, ApplicationWithdrawn, ApplicationSearching,
+    CandidatesFound, ConfirmationRequested, ParticipationConfirmed, AllParticipantsConfirmed,
+    ParticipationDeclined, DissolveGroup, GroupDissolved
+}
 
-public sealed record MatchmakingEvent(MatchmakingEventKind Kind, ApplicationId ApplicationId, PlayerId PlayerId);
+public sealed record MatchmakingEvent(
+    MatchmakingEventKind Kind,
+    ApplicationId? ApplicationId = null,
+    PlayerId? PlayerId = null,
+    GroupId? GroupId = null,
+    GroupDissolutionReason? Reason = null);
