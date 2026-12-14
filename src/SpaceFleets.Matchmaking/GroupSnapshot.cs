@@ -4,7 +4,7 @@ using SpaceFleets.Contracts;
 
 namespace SpaceFleets.Matchmaking;
 
-public enum GroupStatus { Awaiting, Dissolved, Confirmed }
+public enum GroupStatus { Awaiting, Dissolved, BattleCreated }
 public enum GroupDissolutionReason { Declined, Expired, Withdrawn }
 
 public sealed record GroupSnapshot(
@@ -15,4 +15,7 @@ public sealed record GroupSnapshot(
     DateTimeOffset ConfirmationDeadline,
     ImmutableArray<PlayerId> Confirmations,
     GroupStatus Status,
-    GroupDissolutionReason? Reason = null);
+    GroupDissolutionReason? Reason = null)
+{
+    public BattleId? BattleId { get; init; }
+}

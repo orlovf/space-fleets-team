@@ -7,7 +7,7 @@ using SpaceFleets.Contracts;
 
 namespace SpaceFleets.Matchmaking;
 
-public sealed class MatchmakingService : IParticipationConfirmationSink
+public sealed partial class MatchmakingService : IParticipationConfirmationSink, IBattleTerminationSink
 {
     private static readonly TimeSpan ConfirmationWindow = TimeSpan.FromSeconds(30);
 
@@ -17,7 +17,7 @@ public sealed class MatchmakingService : IParticipationConfirmationSink
     private readonly object ingress = new();
     private readonly object state = new();
     private readonly Dictionary<ApplicationId, ApplicationState> applications = new();
-    private readonly HashSet<PlayerId> activePlayers = new();
+    private readonly Dictionary<PlayerId, PlayerParticipation> participation = new();
     private readonly Dictionary<GroupId, GroupSnapshot> groups = new();
     private readonly Dictionary<GroupId, PlayerId> declinedBy = new();
     private readonly HashSet<(ApplicationId First, ApplicationId Second)> excludedPairs = new();
@@ -25,13 +25,15 @@ public sealed class MatchmakingService : IParticipationConfirmationSink
     private long nextTicket;
     private long servingTicket;
 
-    public MatchmakingService(TimeProvider clock, RuleProfileCatalog profiles, Func<Guid>? newGroupId = null)
+    public MatchmakingService(
+        TimeProvider clock, RuleProfileCatalog profiles, Func<Guid>? newGroupId = null, Func<Guid>? newBattleEntityId = null)
     {
         ArgumentNullException.ThrowIfNull(clock);
         ArgumentNullException.ThrowIfNull(profiles);
         this.clock = clock;
         this.profiles = profiles;
         this.newGroupId = newGroupId ?? Guid.NewGuid;
+        this.newBattleEntityId = newBattleEntityId ?? Guid.NewGuid;
     }
 
     public OperationStatus SubmitApplication(ApplicationRequest request)
@@ -53,14 +55,14 @@ public sealed class MatchmakingService : IParticipationConfirmationSink
                     : OperationStatus.Conflict;
             }
 
-            if (activePlayers.Contains(request.PlayerId))
+            if (participation.ContainsKey(request.PlayerId))
                 return OperationStatus.Busy;
             if (!profiles.AreAcceptedProfilesValid(accepted))
                 return OperationStatus.Invalid;
 
             var snapshot = new ApplicationSnapshot(request.ApplicationId, request.PlayerId, accepted, receivedAt);
             applications.Add(request.ApplicationId, new ApplicationState(snapshot, request.Bot, ApplicationStatus.Searching));
-            activePlayers.Add(request.PlayerId);
+            participation.Add(request.PlayerId, new PlayerParticipation(request.ApplicationId, null));
             events.Add(new MatchmakingEvent(MatchmakingEventKind.RulesConfirmed, request.ApplicationId, request.PlayerId));
             events.Add(new MatchmakingEvent(MatchmakingEventKind.ApplicationSubmitted, request.ApplicationId, request.PlayerId));
             return OperationStatus.Applied;
@@ -125,12 +127,14 @@ public sealed class MatchmakingService : IParticipationConfirmationSink
             return OperationStatus.Duplicate;
 
         var confirmations = group.Confirmations.Add(confirmation.PlayerId);
-        var status = confirmations.Length == 2 ? GroupStatus.Confirmed : GroupStatus.Awaiting;
-        groups[group.GroupId] = group with { Confirmations = confirmations, Status = status };
-        events.Add(new MatchmakingEvent(MatchmakingEventKind.ParticipationConfirmed,
-            PlayerId: confirmation.PlayerId, GroupId: group.GroupId));
-        if (status == GroupStatus.Confirmed)
-            events.Add(new MatchmakingEvent(MatchmakingEventKind.AllParticipantsConfirmed, GroupId: group.GroupId));
+        if (confirmations.Length == 2)
+            CreateBattle(group, confirmations, confirmation.PlayerId);
+        else
+        {
+            groups[group.GroupId] = group with { Confirmations = confirmations };
+            events.Add(new MatchmakingEvent(MatchmakingEventKind.ParticipationConfirmed,
+                PlayerId: confirmation.PlayerId, GroupId: group.GroupId));
+        }
         return OperationStatus.Applied;
     });
 
@@ -179,15 +183,13 @@ public sealed class MatchmakingService : IParticipationConfirmationSink
             return OperationStatus.Forbidden;
         if (application.Status == ApplicationStatus.Withdrawn)
             return OperationStatus.Duplicate;
+        if (application.Status == ApplicationStatus.Consumed)
+            return OperationStatus.Stale;
 
         if (application.GroupId is { } groupId)
         {
-            var group = groups[groupId];
-            if (group.Status == GroupStatus.Confirmed)
-                return OperationStatus.Stale;
-
             WithdrawApplication(application);
-            Dissolve(group, GroupDissolutionReason.Withdrawn, applicationId);
+            Dissolve(groups[groupId], GroupDissolutionReason.Withdrawn, applicationId);
         }
         else
             WithdrawApplication(application);
@@ -236,7 +238,7 @@ public sealed class MatchmakingService : IParticipationConfirmationSink
     {
         var snapshot = application.Snapshot;
         applications[snapshot.ApplicationId] = application with { Status = ApplicationStatus.Withdrawn, GroupId = null };
-        activePlayers.Remove(snapshot.PlayerId);
+        participation.Remove(snapshot.PlayerId);
         events.Add(new MatchmakingEvent(MatchmakingEventKind.ApplicationWithdrawn, snapshot.ApplicationId, snapshot.PlayerId));
     }
 

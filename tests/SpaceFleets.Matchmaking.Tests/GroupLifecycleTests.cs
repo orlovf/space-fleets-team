@@ -4,13 +4,14 @@ using System.Threading;
 using System.Threading.Tasks;
 using SpaceFleets.Contracts;
 using Xunit;
+using ApplicationId = SpaceFleets.Contracts.ApplicationId;
 
 namespace SpaceFleets.Matchmaking.Tests;
 
 public sealed class GroupLifecycleTests
 {
     [Fact]
-    public void ReservesAnExclusivePairAndKeepsTheConfirmedGroupOnReplay()
+    public void ReservesAnExclusivePairAndKeepsTheCreatedBattleOnReplay()
     {
         var fixture = new Fixture();
         fixture.Submit(1, 1, Other.Key, Basic.Key);
@@ -42,7 +43,7 @@ public sealed class GroupLifecycleTests
         fixture.Clock.Advance(29_999);
         Assert.Equal(OperationStatus.Applied, fixture.Confirm(group, 2));
         var confirmed = fixture.Group(group);
-        Assert.Equal(GroupStatus.Confirmed, confirmed.Status);
+        Assert.Equal(GroupStatus.BattleCreated, confirmed.Status);
         Assert.Equal(group.ConfirmationDeadline, confirmed.ConfirmationDeadline);
         Assert.Equal(new[] { Player(1), Player(2) }, confirmed.Confirmations);
 
@@ -55,8 +56,8 @@ public sealed class GroupLifecycleTests
         Assert.Equal(OperationStatus.Stale, fixture.Withdraw(2, 2));
         Assert.Equal(OperationStatus.Busy, fixture.Service.SubmitApplication(Request(3, 1)));
         Assert.Same(confirmed, fixture.Group(group));
-        Assert.Equal(ApplicationStatus.Reserved, fixture.ApplicationState(1).Status);
-        Assert.Equal(ApplicationStatus.Reserved, fixture.ApplicationState(2).Status);
+        Assert.Equal(ApplicationStatus.Consumed, fixture.ApplicationState(1).Status);
+        Assert.Equal(ApplicationStatus.Consumed, fixture.ApplicationState(2).Status);
         Assert.Equal(eventCount, fixture.Service.GetEvents().Length);
         Assert.Equal(2, fixture.EventCount(MatchmakingEventKind.ParticipationConfirmed));
         Assert.Equal(1, fixture.EventCount(MatchmakingEventKind.AllParticipantsConfirmed));
@@ -85,7 +86,8 @@ public sealed class GroupLifecycleTests
         Assert.Equal(timely ? OperationStatus.Applied : timerFirst ? OperationStatus.Stale : OperationStatus.Expired,
             confirmation);
         Assert.Equal(timely ? OperationStatus.Stale : OperationStatus.Duplicate, expiry);
-        Assert.Equal(timely ? GroupStatus.Confirmed : GroupStatus.Dissolved, fixture.Group(group).Status);
+        Assert.Equal(timely ? GroupStatus.BattleCreated : GroupStatus.Dissolved, fixture.Group(group).Status);
+        Assert.Equal(timely ? 1 : 0, fixture.Service.GetPendingBattles().Length);
         Assert.Equal(timely ? null : GroupDissolutionReason.Expired, fixture.Group(group).Reason);
         Assert.Equal(timely ? 1 : 0, fixture.EventCount(MatchmakingEventKind.AllParticipantsConfirmed));
         Assert.Equal(timely ? 0 : 1, fixture.EventCount(MatchmakingEventKind.GroupDissolved));
@@ -201,7 +203,7 @@ public sealed class GroupLifecycleTests
             Assert.Equal(OperationStatus.Stale, fixture.Confirm(group, 2));
         }
 
-        Assert.Equal(confirmFirst ? GroupStatus.Confirmed : GroupStatus.Dissolved, fixture.Group(group).Status);
+        Assert.Equal(confirmFirst ? GroupStatus.BattleCreated : GroupStatus.Dissolved, fixture.Group(group).Status);
         Assert.Equal(confirmFirst ? 1 : 0, fixture.EventCount(MatchmakingEventKind.AllParticipantsConfirmed));
         Assert.Equal(confirmFirst ? 0 : 1, fixture.EventCount(MatchmakingEventKind.ParticipationDeclined));
     }
@@ -239,10 +241,10 @@ public sealed class GroupLifecycleTests
             await block.Operation.WaitAsync(Wait);
         }
 
-        Assert.Equal(confirmFirst ? GroupStatus.Confirmed : GroupStatus.Dissolved, fixture.Group(group).Status);
+        Assert.Equal(confirmFirst ? GroupStatus.BattleCreated : GroupStatus.Dissolved, fixture.Group(group).Status);
         Assert.Equal(confirmFirst ? null : GroupDissolutionReason.Withdrawn, fixture.Group(group).Reason);
-        Assert.Equal(confirmFirst ? ApplicationStatus.Reserved : ApplicationStatus.Withdrawn, fixture.ApplicationState(1).Status);
-        Assert.Equal(confirmFirst ? ApplicationStatus.Reserved : ApplicationStatus.Searching, fixture.ApplicationState(2).Status);
+        Assert.Equal(confirmFirst ? ApplicationStatus.Consumed : ApplicationStatus.Withdrawn, fixture.ApplicationState(1).Status);
+        Assert.Equal(confirmFirst ? ApplicationStatus.Consumed : ApplicationStatus.Searching, fixture.ApplicationState(2).Status);
         Assert.Equal(confirmFirst ? 0 : 1, fixture.EventCount(MatchmakingEventKind.ApplicationWithdrawn));
         Assert.Equal(0, fixture.EventCount(MatchmakingEventKind.ParticipationDeclined));
     }
@@ -279,7 +281,10 @@ public sealed class GroupLifecycleTests
             await block.Operation.WaitAsync(Wait);
         }
 
-        Assert.Equal(GroupStatus.Confirmed, fixture.Group(group).Status);
+        Assert.Equal(GroupStatus.BattleCreated, fixture.Group(group).Status);
+        var battle = Assert.Single(fixture.Service.GetPendingBattles());
+        Assert.Equal(group.ConfirmationDeadline, battle.CreatedAt);
+        Assert.Equal(battle.CreatedAt.AddSeconds(30), battle.ConnectDeadline);
         Assert.Equal(0, fixture.EventCount(MatchmakingEventKind.GroupDissolved));
     }
 

@@ -6,7 +6,7 @@ public enum MatchmakingEventKind
 {
     RulesConfirmed, ApplicationSubmitted, ApplicationWithdrawn, ApplicationSearching,
     CandidatesFound, ConfirmationRequested, ParticipationConfirmed, AllParticipantsConfirmed,
-    ParticipationDeclined, DissolveGroup, GroupDissolved
+    ParticipationDeclined, DissolveGroup, GroupDissolved, CreateBattle, BattleCreated
 }
 
 public sealed record MatchmakingEvent(
@@ -14,4 +14,5 @@ public sealed record MatchmakingEvent(
     ApplicationId? ApplicationId = null,
     PlayerId? PlayerId = null,
     GroupId? GroupId = null,
-    GroupDissolutionReason? Reason = null);
+    GroupDissolutionReason? Reason = null,
+    BattleId? BattleId = null);
