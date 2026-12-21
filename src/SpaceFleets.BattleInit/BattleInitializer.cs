@@ -99,6 +99,33 @@ public sealed class BattleInitializer : IBattleInitializer
         return result;
     }
 
+    // Called once after Started. The preparation owner must dispose the returned scope.
+    public BattleScope CreateScope(BattleId id, BattleScopeFactory factory, Action<BattleScope>? overrides = null)
+    {
+        ArgumentNullException.ThrowIfNull(factory);
+        RejectReentry();
+        BattleEntry entry;
+        lock (battles)
+        {
+            entry = battles[id];
+            if (entry.Phase != BattlePhase.Preparing || entry.ScopeClaimed)
+                throw new InvalidOperationException("The battle is not awaiting scope creation.");
+            entry.ScopeClaimed = true;
+        }
+
+        try
+        {
+            return factory.Create(entry.Created, overrides);
+        }
+        catch
+        {
+            // Preparation failure is not a connection timeout or a played result.
+            lock (battles)
+                entry.Phase = BattlePhase.PreparationFailed;
+            throw;
+        }
+    }
+
     // Called regularly by the local host, including when no players connect.
     public void Expire()
     {
@@ -175,6 +202,7 @@ public sealed class BattleInitializer : IBattleInitializer
         internal BattlePhase Phase { get; set; } = BattlePhase.Waiting;
         internal HashSet<PlayerId> Connected { get; } = new();
         internal bool RetryCancellation { get; set; }
+        internal bool ScopeClaimed { get; set; }
 
         internal bool TryExpire(DateTimeOffset now)
         {
