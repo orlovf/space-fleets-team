@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 using SpaceFleets.Contracts;
 
 namespace SpaceFleets.BattleInit;
@@ -7,31 +9,180 @@ namespace SpaceFleets.BattleInit;
 public sealed class BattleInitializer : IBattleInitializer
 {
     private static readonly TimeSpan ConnectWindow = TimeSpan.FromSeconds(30);
-    private readonly Dictionary<BattleId, BattleCreated> battles = new();
+    private readonly Dictionary<BattleId, BattleEntry> battles = new();
+    private readonly TimeProvider clock;
+    private readonly IBattleTerminationSink terminationSink;
+    private readonly object ingress = new();
+    private Task tail = Task.CompletedTask;
+
+    public BattleInitializer(TimeProvider clock, IBattleTerminationSink terminationSink)
+    {
+        ArgumentNullException.ThrowIfNull(clock);
+        ArgumentNullException.ThrowIfNull(terminationSink);
+        this.clock = clock;
+        this.terminationSink = terminationSink;
+    }
 
     public BattleCreated? GetBattle(BattleId id)
     {
         lock (battles)
-            return battles.GetValueOrDefault(id);
+            return battles.GetValueOrDefault(id)?.Created;
+    }
+
+    public BattlePhase? GetPhase(BattleId id)
+    {
+        lock (battles)
+            return battles.GetValueOrDefault(id)?.Phase;
     }
 
     public BattleId Accept(BattleCreated battle)
     {
         ArgumentNullException.ThrowIfNull(battle);
+        RejectReentry();
+        BattleEntry entry;
         lock (battles)
         {
             // Compare replays first: even a changed deadline conflicts with the original snapshot.
             if (battles.TryGetValue(battle.BattleId, out var registered))
             {
-                if (registered != battle)
+                if (registered.Created != battle)
                     throw new BattleConflictException(battle.BattleId);
 
-                return registered.BattleId;
+                return registered.Created.BattleId;
             }
 
             Validate(battle);
-            battles.Add(battle.BattleId, battle);
-            return battle.BattleId;
+            entry = new BattleEntry(battle);
+            var expired = entry.TryExpire(clock.GetUtcNow());
+            battles.Add(battle.BattleId, entry);
+            if (!expired)
+                return battle.BattleId;
+        }
+
+        SendCancellation(entry);
+        return battle.BattleId;
+    }
+
+    public ConnectionResult Connect(BattleId id, PlayerId player)
+    {
+        BattleEntry? cancelled = null;
+        var result = Run(now =>
+        {
+            if (!battles.TryGetValue(id, out var entry))
+                return ConnectionResult.NotFound;
+
+            var participants = entry.Created.Participants;
+            if (player != participants[0].PlayerId && player != participants[1].PlayerId)
+                return ConnectionResult.NotParticipant;
+
+            if (entry.Phase == BattlePhase.Cancelled)
+                return ConnectionResult.Cancelled;
+
+            if (entry.TryExpire(now))
+            {
+                cancelled = entry;
+                return ConnectionResult.Cancelled;
+            }
+
+            if (!entry.Connected.Add(player))
+                return ConnectionResult.Duplicate;
+
+            if (entry.Connected.Count < participants.Length)
+                return ConnectionResult.Connected;
+
+            entry.Phase = BattlePhase.Preparing;
+            return ConnectionResult.Started;
+        });
+
+        if (cancelled is not null)
+            SendCancellation(cancelled);
+        return result;
+    }
+
+    // Called regularly by the local host, including when no players connect.
+    public void Expire()
+    {
+        var pending = Run(CollectCancellations);
+        foreach (var entry in pending)
+            SendCancellation(entry);
+    }
+
+    private List<BattleEntry> CollectCancellations(DateTimeOffset now)
+    {
+        List<BattleEntry> cancellations = new();
+        foreach (var entry in battles.Values)
+        {
+            if (entry.RetryCancellation || entry.TryExpire(now))
+            {
+                // Claim the notification before releasing the lock, including for reentrant sweeps.
+                entry.RetryCancellation = false;
+                cancellations.Add(entry);
+            }
+        }
+        return cancellations;
+    }
+
+    private void RejectReentry()
+    {
+        if (Monitor.IsEntered(ingress) || Monitor.IsEntered(battles))
+            throw new InvalidOperationException("A clock callback cannot start another battle transition.");
+    }
+
+    private T Run<T>(Func<DateTimeOffset, T> transition)
+    {
+        RejectReentry();
+        DateTimeOffset receivedAt;
+        Task previous;
+        var finished = new TaskCompletionSource();
+        lock (ingress)
+        {
+            receivedAt = clock.GetUtcNow();
+            previous = tail;
+            // An interrupted waiter can finish before its predecessor. Keep both in the chain.
+            tail = previous.IsCompleted ? finished.Task : Task.WhenAll(previous, finished.Task);
+        }
+
+        try
+        {
+            previous.GetAwaiter().GetResult();
+            lock (battles)
+                return transition(receivedAt);
+        }
+        finally
+        {
+            // Never wait for another clock read after committing a transition.
+            finished.SetResult();
+        }
+    }
+
+    private void SendCancellation(BattleEntry entry)
+    {
+        try
+        {
+            terminationSink.Submit(new BattleTermination(entry.Created.BattleId, BattleEndReason.ConnectionCancelled));
+        }
+        catch (Exception)
+        {
+            // The receiver may have applied the cancellation before losing its acknowledgement.
+            lock (battles)
+                entry.RetryCancellation = true;
+        }
+    }
+
+    private sealed class BattleEntry(BattleCreated created)
+    {
+        internal BattleCreated Created { get; } = created;
+        internal BattlePhase Phase { get; set; } = BattlePhase.Waiting;
+        internal HashSet<PlayerId> Connected { get; } = new();
+        internal bool RetryCancellation { get; set; }
+
+        internal bool TryExpire(DateTimeOffset now)
+        {
+            if (Phase != BattlePhase.Waiting || now < Created.ConnectDeadline)
+                return false;
+
+            Phase = BattlePhase.Cancelled;
+            return true;
         }
     }
 

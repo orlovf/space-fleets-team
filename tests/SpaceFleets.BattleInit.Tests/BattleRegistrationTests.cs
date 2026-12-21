@@ -1,10 +1,9 @@
 using System;
 using System.Linq;
-using System.Threading;
 using System.Threading.Tasks;
 using SpaceFleets.Contracts;
 using Xunit;
-using ApplicationId = SpaceFleets.Contracts.ApplicationId;
+using static SpaceFleets.BattleInit.Tests.BattleTestData;
 
 namespace SpaceFleets.BattleInit.Tests;
 
@@ -14,7 +13,7 @@ public sealed class BattleRegistrationTests
     public void RejectsMissingIdsAndInconsistentConnectionWindows()
     {
         var battle = CreateBattle();
-        Assert.Throws<ArgumentNullException>(() => new BattleInitializer().Accept(null!));
+        Assert.Throws<ArgumentNullException>(() => CreateRegistry().Accept(null!));
         AssertRejected(battle,
             battle with { BattleId = default },
             battle with { GroupId = default },
@@ -83,7 +82,7 @@ public sealed class BattleRegistrationTests
     {
         foreach (var candidate in invalid)
         {
-            var registry = new BattleInitializer();
+            var registry = CreateRegistry();
             Assert.Throws<ArgumentException>(() => registry.Accept(candidate));
             Assert.Null(registry.GetBattle(candidate.BattleId));
             Assert.Equal(valid.BattleId, registry.Accept(valid));
@@ -93,7 +92,7 @@ public sealed class BattleRegistrationTests
     [Fact]
     public void AcceptThroughContractAcknowledgesStructuralReplayAndKeepsTheOriginal()
     {
-        var registry = new BattleInitializer();
+        var registry = CreateRegistry();
         IBattleInitializer initializer = registry;
         var battle = CreateBattle();
         var replay = Copy(battle);
@@ -107,7 +106,7 @@ public sealed class BattleRegistrationTests
     [Fact]
     public void RegistrationsWithDifferentIdsRemainIndependent()
     {
-        var registry = new BattleInitializer();
+        var registry = CreateRegistry();
         var first = CreateBattle();
         var second = CreateBattle();
 
@@ -120,7 +119,7 @@ public sealed class BattleRegistrationTests
     [Fact]
     public void ChangedContentUnderTheSameIdCannotReplaceTheAcceptedSnapshot()
     {
-        var registry = new BattleInitializer();
+        var registry = CreateRegistry();
         var battle = CreateBattle();
         registry.Accept(battle);
         var first = battle.Participants[0];
@@ -148,7 +147,7 @@ public sealed class BattleRegistrationTests
     [Fact]
     public async Task ConcurrentIdenticalDeliveriesAllAcknowledgeOneSnapshot()
     {
-        var registry = new BattleInitializer();
+        var registry = CreateRegistry();
         var battle = CreateBattle();
         var copies = Enumerable.Range(0, 16).Select(_ => Copy(battle)).ToArray();
         var results = await StartTogether(copies, registry.Accept);
@@ -163,7 +162,7 @@ public sealed class BattleRegistrationTests
     [Fact]
     public async Task ConcurrentConflictingDeliveriesKeepExactlyTheSuccessfulSnapshot()
     {
-        var registry = new BattleInitializer();
+        var registry = CreateRegistry();
         var first = CreateBattle();
         BattleCreated[] candidates = [first, first with { SelectedProfile = Profile("99") }];
         var errors = await StartTogether(candidates, candidate =>
@@ -180,32 +179,8 @@ public sealed class BattleRegistrationTests
         Assert.Same(accepted, registry.GetBattle(first.BattleId));
     }
 
-    private static async Task<T[]> StartTogether<T>(BattleCreated[] snapshots, Func<BattleCreated, T> deliver)
-    {
-        using var start = new Barrier(snapshots.Length);
-        // Dedicated workers keep the barrier independent of thread pool availability.
-        var workers = snapshots.Select(snapshot => Task.Factory.StartNew(() =>
-        {
-            if (!start.SignalAndWait(TimeSpan.FromSeconds(10)))
-                throw new TimeoutException("Not all delivery workers reached the start barrier.");
-
-            return deliver(snapshot);
-        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToArray();
-
-        return await Task.WhenAll(workers).WaitAsync(TimeSpan.FromSeconds(20));
-    }
-
-    private static BattleCreated CreateBattle() =>
-        new(new BattleId(Guid.NewGuid()), new GroupId(Guid.NewGuid()), DateTimeOffset.UnixEpoch,
-            DateTimeOffset.UnixEpoch.AddSeconds(30), [Participant(), Participant()], Profile("100"));
-
-    private static BattleParticipant Participant() =>
-        new(new PlayerId(Guid.NewGuid()), new ApplicationId(Guid.NewGuid()), new FleetId(Guid.NewGuid()),
-            new BotRef("bot", "v1"));
-
-    private static RuleProfile Profile(string fuel) =>
-        new(new RuleProfileKey("basic", 1), 2, 1200,
-            [new RuleDefinition("fuel", 1, [new RuleParameter("capacity", fuel, "units")])]);
+    private static BattleInitializer CreateRegistry() =>
+        new(new BattleClock(), new TestSink(_ => { }));
 
     private static BattleCreated Copy(BattleCreated battle) =>
         battle with
