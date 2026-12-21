@@ -4,5 +4,6 @@ public enum BattlePhase
 {
     Waiting,
     Preparing,
-    Cancelled
+    Cancelled,
+    PreparationFailed
 }
