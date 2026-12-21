@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using SpaceFleets.Contracts;
 using Xunit;
 
@@ -54,6 +55,27 @@ public sealed class BattleScopeProfileTests
     }
 
     [Fact]
+    public void WorldAndDemoMoveUseCapacityAndCostFromTheSameProfile()
+    {
+        var battle = FuelBattle("1", "units");
+        var bots = new BotCatalog(new Dictionary<BotRef, Func<IBattleBot>>
+        {
+            [new BotRef("bot", "v1")] = () => new LocalTestBot()
+        });
+        using var scope = CreateFactory().Create(battle, s =>
+        {
+            bots.Register(s, battle);
+            new WorldSetup().Register(s, battle);
+        });
+        var world = scope.Resolve(WorldSetup.World);
+        Assert.All(world.Ships, ship => Assert.Equal(5, ship.Fuel));
+        var probe = new Ship { Fuel = world.Ships[0].Fuel!.Value };
+        Assert.True(scope.Resolve(MoveKey)(probe)());
+        Assert.Equal(4, probe.Fuel);
+        Assert.Equal(5, world.Ships[0].Fuel);
+    }
+
+    [Fact]
     public void LocalOverrideWinsOverTheProfileWithoutChangingOtherBattlesOrDefaults()
     {
         var factory = CreateFactory();
@@ -97,7 +119,8 @@ public sealed class BattleScopeProfileTests
 
     private static void ConfigureFuel(BattleScope scope, RuleDefinition rule)
     {
-        if (rule.Parameters is not [{ Name: "cost", Unit: "units" } parameter] ||
+        var parameter = rule.Parameters.SingleOrDefault(p => p.Name == "cost");
+        if (parameter is not { Unit: "units" } ||
             !int.TryParse(parameter.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var cost) || cost <= 0)
             throw new ArgumentException("Expected a positive fuel cost in units.", nameof(rule));
 
@@ -126,7 +149,8 @@ public sealed class BattleScopeProfileTests
     private static BattleCreated FuelBattle(string cost, string unit) => BattleTestData.CreateBattle() with
     {
         SelectedProfile = new RuleProfile(new RuleProfileKey("limited", 1), 2, 1200,
-            [new RuleDefinition("fuel", 1, [new RuleParameter("cost", cost, unit)])])
+            [new RuleDefinition("fuel", 1,
+                [new RuleParameter("capacity", "5", "units"), new RuleParameter("cost", cost, unit)])])
     };
 
     private static BattleCreated UnlimitedBattle() => BattleTestData.CreateBattle() with

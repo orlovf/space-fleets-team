@@ -20,7 +20,8 @@ public sealed class BattleScopeFactory
         this.rules = new(rules);
     }
 
-    public BattleScope Create(BattleCreated battle, Action<BattleScope>? overrides = null)
+    public BattleScope Create(BattleCreated battle, Action<BattleScope>? overrides = null,
+        BattleSetupOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(battle);
         if (!RuleProfile.IsCompleteForV1(battle.SelectedProfile))
@@ -29,6 +30,7 @@ public sealed class BattleScopeFactory
         var scope = new BattleScope(owners);
         try
         {
+            scope.Register(WorldSetup.Options, () => options ?? new BattleSetupOptions());
             defaults(scope, battle);
             // Two rules must not silently replace each other's implementation.
             scope.BeginOverrideLayer();
