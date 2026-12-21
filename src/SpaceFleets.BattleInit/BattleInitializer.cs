@@ -214,7 +214,7 @@ public sealed class BattleInitializer : IBattleInitializer
         }
     }
 
-    private static void Validate(BattleCreated battle)
+    internal static void Validate(BattleCreated battle)
     {
         if (battle.BattleId == default || battle.GroupId == default)
             throw new ArgumentException("Battle and group IDs must be nonempty.", nameof(battle));
