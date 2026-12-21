@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../SpaceFleets.Contracts/SpaceFleets.Contracts.csproj" />
+  </ItemGroup>
+</Project>

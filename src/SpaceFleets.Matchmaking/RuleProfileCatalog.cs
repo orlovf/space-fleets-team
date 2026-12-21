@@ -28,7 +28,7 @@ public sealed class RuleProfileCatalog
         var configured = new Dictionary<RuleProfileKey, RuleProfile>();
         foreach (var profile in profiles)
         {
-            if (!IsComplete(profile))
+            if (!RuleProfile.IsCompleteForV1(profile))
                 throw new ArgumentException("A registered profile is incomplete or violates the v1 limits.", nameof(profiles));
 
             // The registry supplies complete rules. Rule and parameter ordering does not change consent.
@@ -64,26 +64,4 @@ public sealed class RuleProfileCatalog
 
     public bool AreAcceptedProfilesValid(ImmutableArray<RuleProfileKey> keys) =>
         !keys.IsDefaultOrEmpty && keys.All(profiles.ContainsKey);
-
-    private static bool IsComplete(RuleProfile? profile) =>
-        profile is not null &&
-        !string.IsNullOrWhiteSpace(profile.Key.ProfileId) &&
-        profile.Key.Version > 0 &&
-        profile.FleetCount == 2 &&
-        profile.MaxTicks == 1200 &&
-        !profile.Rules.IsDefault &&
-        profile.Rules.All(IsComplete) &&
-        profile.Rules.Select(rule => rule.RuleId).Distinct(StringComparer.Ordinal).Count() == profile.Rules.Length;
-
-    private static bool IsComplete(RuleDefinition? rule) =>
-        rule is not null &&
-        !string.IsNullOrWhiteSpace(rule.RuleId) &&
-        rule.Version > 0 &&
-        !rule.Parameters.IsDefault &&
-        rule.Parameters.All(parameter =>
-            parameter is not null &&
-            !string.IsNullOrWhiteSpace(parameter.Name) &&
-            !string.IsNullOrWhiteSpace(parameter.Value) &&
-            !string.IsNullOrWhiteSpace(parameter.Unit)) &&
-        rule.Parameters.Select(parameter => parameter.Name).Distinct(StringComparer.Ordinal).Count() == rule.Parameters.Length;
 }
