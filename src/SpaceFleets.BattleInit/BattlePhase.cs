@@ -5,5 +5,6 @@ public enum BattlePhase
     Waiting,
     Preparing,
     Cancelled,
-    PreparationFailed
+    PreparationFailed,
+    HandedOff
 }

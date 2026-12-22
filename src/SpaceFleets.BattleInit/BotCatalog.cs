@@ -52,8 +52,8 @@ public sealed class BotCatalog
             throw new InvalidOperationException("Each participant requires a separate bot instance.");
 
         report?.Invoke(battle.BattleId, BotSetupStage.Created);
-        var leftContext = new BotContext(battle.BattleId, first);
-        var rightContext = new BotContext(battle.BattleId, second);
+        var leftContext = new BotContext(battle.BattleId, first, scope.Orders);
+        var rightContext = new BotContext(battle.BattleId, second, scope.Orders);
         left.Bind(leftContext);
         right.Bind(rightContext);
         report?.Invoke(battle.BattleId, BotSetupStage.Bound);
