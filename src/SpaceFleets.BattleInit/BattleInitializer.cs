@@ -15,12 +15,23 @@ public sealed class BattleInitializer : IBattleInitializer
     private readonly object ingress = new();
     private Task tail = Task.CompletedTask;
 
-    public BattleInitializer(TimeProvider clock, IBattleTerminationSink terminationSink)
+    private volatile BattleSetupOptions setupOptions;
+
+    public BattleInitializer(TimeProvider clock, IBattleTerminationSink terminationSink,
+        BattleSetupOptions? setupOptions = null)
     {
         ArgumentNullException.ThrowIfNull(clock);
         ArgumentNullException.ThrowIfNull(terminationSink);
         this.clock = clock;
         this.terminationSink = terminationSink;
+        this.setupOptions = setupOptions ?? new BattleSetupOptions();
+    }
+
+    // Replacing the host configuration affects only newly accepted battles.
+    public BattleSetupOptions SetupOptions
+    {
+        get => setupOptions;
+        set => setupOptions = value ?? throw new ArgumentNullException(nameof(value));
     }
 
     public BattleCreated? GetBattle(BattleId id)
@@ -52,7 +63,7 @@ public sealed class BattleInitializer : IBattleInitializer
             }
 
             Validate(battle);
-            entry = new BattleEntry(battle);
+            entry = new BattleEntry(battle, SetupOptions);
             var expired = entry.TryExpire(clock.GetUtcNow());
             battles.Add(battle.BattleId, entry);
             if (!expired)
@@ -115,7 +126,7 @@ public sealed class BattleInitializer : IBattleInitializer
 
         try
         {
-            return factory.Create(entry.Created, overrides);
+            return factory.Create(entry.Created, overrides, entry.Options);
         }
         catch
         {
@@ -196,9 +207,10 @@ public sealed class BattleInitializer : IBattleInitializer
         }
     }
 
-    private sealed class BattleEntry(BattleCreated created)
+    private sealed class BattleEntry(BattleCreated created, BattleSetupOptions options)
     {
         internal BattleCreated Created { get; } = created;
+        internal BattleSetupOptions Options { get; } = options;
         internal BattlePhase Phase { get; set; } = BattlePhase.Waiting;
         internal HashSet<PlayerId> Connected { get; } = new();
         internal bool RetryCancellation { get; set; }
