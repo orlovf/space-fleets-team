@@ -53,7 +53,13 @@ internal sealed class BattleFlow : TimeProvider, IMatchHistory
     internal List<(BotRef Reference, LocalTestBot Bot)> Bots { get; } = new();
     internal List<string> Stages { get; } = new();
 
-    public override DateTimeOffset GetUtcNow() => Now;
+    internal Action? BeforeClockRead { get; set; }
+
+    public override DateTimeOffset GetUtcNow()
+    {
+        BeforeClockRead?.Invoke();
+        return Now;
+    }
     public int CountCompletedBattles(PlayerId first, PlayerId second) => 0;
 
     private Guid NextId() => new(++nextId, 0, 0, new byte[8]);

@@ -230,9 +230,9 @@ public sealed class BattleInitializer : IBattleInitializer
         }
         catch (Exception)
         {
-            // The receiver may have applied the cancellation before losing its acknowledgement.
-            lock (battles)
-                entry.RetryCancellation = true;
+            // Only the sender publishes a retry. Waiting for the registry here could
+            // interrupt the sweep and strand the remaining claimed notifications.
+            entry.RetryCancellation = true;
         }
     }
 
@@ -249,7 +249,7 @@ public sealed class BattleInitializer : IBattleInitializer
             set => phase = value;
         }
         internal HashSet<PlayerId> Connected { get; } = new();
-        internal bool RetryCancellation { get; set; }
+        internal volatile bool RetryCancellation;
         internal bool ScopeClaimed { get; set; }
 
         internal void HandOff(OrderGate orders)
