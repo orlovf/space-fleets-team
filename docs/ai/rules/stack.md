@@ -4,4 +4,6 @@
 
 Текущее решение содержит `SpaceFleets.Contracts`, `SpaceFleets.Matchmaking`, `SpaceFleets.BattleInit` и их тестовые проекты. Версии xUnit, адаптера VSTest, Microsoft.NET.Test.Sdk и Coverlet закреплены в файлах тестовых проектов. Матчмейкинг, инициализация и боевой цикл используют Contracts как общую границу. Проекты добавляются по мере реализации соответствующего этапа. [Решение .NET](../../../SpaceFleets.slnx) · [Дорожная карта](../ROADMAP.md)
 
+Отдельный проект [SpaceFleets.Integration.Tests](../../../tests/SpaceFleets.Integration.Tests/SpaceFleets.Integration.Tests.csproj) связывает реальные Matchmaking и BattleInit в тестах. Оба производственных модуля по-прежнему ссылаются только на Contracts. Для отдельного запуска из корня выполните `dotnet test tests/SpaceFleets.Integration.Tests -c Release`.
+
 Из корня репозитория сборку и тесты запускает `python3 .codex/hooks/harness_gate.py verify`. CI требует 100% покрытия измеряемых строк и ветвлений каждого производственного модуля. Проверка читает свежие отчёты OpenCover после Release-сборки. Модуль без измеряемых ветвлений проходит проверку ветвлений при счёте `0/0`. [CI](../../../.github/workflows/ci.yml) · [Проверка покрытия](../../../.github/scripts/check_coverage_modules.py)

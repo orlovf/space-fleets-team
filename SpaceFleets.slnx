@@ -7,6 +7,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/SpaceFleets.BattleInit.Tests/SpaceFleets.BattleInit.Tests.csproj" />
     <Project Path="tests/SpaceFleets.Contracts.Tests/SpaceFleets.Contracts.Tests.csproj" />
+    <Project Path="tests/SpaceFleets.Integration.Tests/SpaceFleets.Integration.Tests.csproj" />
     <Project Path="tests/SpaceFleets.Matchmaking.Tests/SpaceFleets.Matchmaking.Tests.csproj" />
   </Folder>
 </Solution>
