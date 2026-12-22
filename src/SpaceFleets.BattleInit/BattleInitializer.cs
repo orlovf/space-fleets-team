@@ -110,12 +110,43 @@ public sealed class BattleInitializer : IBattleInitializer
         return result;
     }
 
-    // Called once after Started. The preparation owner must dispose the returned scope.
-    public BattleScope CreateScope(BattleId id, BattleScopeFactory factory, Action<BattleScope>? overrides = null)
+    // Alternative to PrepareAndStart for isolated preparation. The caller owns the scope.
+    public BattleScope CreateScope(BattleId id, BattleScopeFactory factory, Action<BattleScope>? overrides = null) =>
+        CreateScope(id, factory, overrides, out _);
+
+    public bool PrepareAndStart(BattleId id, BattleScopeFactory factory, IBattleStarter starter)
+    {
+        ArgumentNullException.ThrowIfNull(starter);
+        var scope = CreateScope(id, factory, null, out var entry);
+        bool accepted;
+        try
+        {
+            var session = new BattleSession(scope, entry.Created, entry.Options);
+            accepted = starter.Start(session);
+        }
+        catch (Exception error)
+        {
+            entry.Phase = BattlePhase.PreparationFailed;
+            scope.Rollback(error);
+            throw;
+        }
+
+        if (accepted)
+        {
+            entry.HandOff(scope.Orders);
+            return true;
+        }
+
+        entry.Phase = BattlePhase.PreparationFailed;
+        scope.Dispose();
+        return false;
+    }
+
+    private BattleScope CreateScope(BattleId id, BattleScopeFactory factory, Action<BattleScope>? overrides,
+        out BattleEntry entry)
     {
         ArgumentNullException.ThrowIfNull(factory);
         RejectReentry();
-        BattleEntry entry;
         lock (battles)
         {
             entry = battles[id];
@@ -130,9 +161,7 @@ public sealed class BattleInitializer : IBattleInitializer
         }
         catch
         {
-            // Preparation failure is not a connection timeout or a played result.
-            lock (battles)
-                entry.Phase = BattlePhase.PreparationFailed;
+            entry.Phase = BattlePhase.PreparationFailed;
             throw;
         }
     }
@@ -211,10 +240,28 @@ public sealed class BattleInitializer : IBattleInitializer
     {
         internal BattleCreated Created { get; } = created;
         internal BattleSetupOptions Options { get; } = options;
-        internal BattlePhase Phase { get; set; } = BattlePhase.Waiting;
+        // After ScopeClaimed only the preparation owner can complete this entry.
+        private volatile BattlePhase phase = BattlePhase.Waiting;
+        private volatile OrderGate? handoff;
+        internal BattlePhase Phase
+        {
+            get => handoff?.WasOpened == true ? BattlePhase.HandedOff : phase;
+            set => phase = value;
+        }
         internal HashSet<PlayerId> Connected { get; } = new();
         internal bool RetryCancellation { get; set; }
         internal bool ScopeClaimed { get; set; }
+
+        internal void HandOff(OrderGate orders)
+        {
+            // Publish the gate first: its activation commits both admission and HandedOff.
+            handoff = orders;
+            if (!orders.TryActivate())
+            {
+                phase = BattlePhase.PreparationFailed;
+                throw new InvalidOperationException("The receiver disposed the session before activation.");
+            }
+        }
 
         internal bool TryExpire(DateTimeOffset now)
         {

@@ -15,7 +15,7 @@ public sealed class BattleScope : IDisposable
     private readonly ConditionalWeakTable<IDisposable, object> owners;
     private readonly object ownerToken = new();
     private bool sealedRegistrations;
-    private bool disposed;
+    internal OrderGate Orders { get; } = new();
 
     public BattleScope() : this(new()) { }
 
@@ -31,7 +31,7 @@ public sealed class BattleScope : IDisposable
 
     private void Bind<T>(Key<T> key, Func<T> factory, bool replace) where T : notnull
     {
-        ObjectDisposedException.ThrowIf(disposed, this);
+        ObjectDisposedException.ThrowIf(Orders.IsDisposed, this);
         ArgumentNullException.ThrowIfNull(key);
         ArgumentException.ThrowIfNullOrWhiteSpace(key.Name);
         ArgumentNullException.ThrowIfNull(factory);
@@ -49,7 +49,7 @@ public sealed class BattleScope : IDisposable
 
     public T Resolve<T>(Key<T> key) where T : notnull
     {
-        ObjectDisposedException.ThrowIf(disposed, this);
+        ObjectDisposedException.ThrowIf(Orders.IsDisposed, this);
         ArgumentNullException.ThrowIfNull(key);
         if (!services.TryGetValue(key, out var service))
             throw new KeyNotFoundException($"Unknown battle dependency '{key.Name}'.");
@@ -61,7 +61,7 @@ public sealed class BattleScope : IDisposable
     // The setup owner can also transfer resources created outside registered factories.
     public T Own<T>(T value) where T : notnull
     {
-        ObjectDisposedException.ThrowIf(disposed, this);
+        ObjectDisposedException.ThrowIf(Orders.IsDisposed, this);
         ArgumentNullException.ThrowIfNull(value);
         if (value is IDisposable resource)
         {
@@ -76,19 +76,30 @@ public sealed class BattleScope : IDisposable
 
     internal void Initialize()
     {
-        ObjectDisposedException.ThrowIf(disposed, this);
+        ObjectDisposedException.ThrowIf(Orders.IsDisposed, this);
         sealedRegistrations = true;
         // Build only the final registrations, after all profile and local overrides.
         foreach (var service in services.Values)
             _ = service.Value;
     }
 
+    internal void Rollback(Exception failure)
+    {
+        try
+        {
+            Dispose();
+        }
+        catch (AggregateException cleanupError)
+        {
+            throw new AggregateException(failure, cleanupError);
+        }
+    }
+
     public void Dispose()
     {
-        if (disposed)
+        if (!Orders.TryDispose())
             return;
 
-        disposed = true;
         services.Clear();
         overridden.Clear();
         List<Exception> errors = new();

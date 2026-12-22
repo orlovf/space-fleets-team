@@ -48,14 +48,7 @@ public sealed class BattleScopeFactory
         }
         catch (Exception setupError)
         {
-            try
-            {
-                scope.Dispose();
-            }
-            catch (AggregateException cleanupError)
-            {
-                throw new AggregateException(setupError, cleanupError);
-            }
+            scope.Rollback(setupError);
             throw;
         }
     }

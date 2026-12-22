@@ -12,22 +12,28 @@ public enum OrderRejection { Closed, ForeignFleet }
 
 public sealed class BotContext
 {
-    internal BotContext(BattleId battleId, BattleParticipant participant)
+    internal BotContext(BattleId battleId, BattleParticipant participant, OrderGate orders)
     {
+        Orders = orders;
         BattleId = battleId;
-        PlayerId = participant.PlayerId;
-        FleetId = participant.FleetId;
-        Bot = participant.Bot;
+        Participant = participant;
     }
 
     public BattleId BattleId { get; }
-    public PlayerId PlayerId { get; }
-    public FleetId FleetId { get; }
-    public BotRef Bot { get; }
+    public PlayerId PlayerId => Participant.PlayerId;
+    public FleetId FleetId => Participant.FleetId;
+    public BotRef Bot => Participant.Bot;
 
-    // Preparation has no queue. The battle and player are fixed by the binding.
-    public OrderRejection ProbeOrder(FleetId target) =>
-        target == FleetId ? OrderRejection.Closed : OrderRejection.ForeignFleet;
+    internal BattleParticipant Participant { get; }
+    internal OrderGate Orders { get; }
+
+    // Null means the side may submit. Probing never queues an order.
+    public OrderRejection? ProbeOrder(FleetId target)
+    {
+        if (target != FleetId)
+            return OrderRejection.ForeignFleet;
+        return Orders.IsOpen ? null : OrderRejection.Closed;
+    }
 }
 
 public sealed record BotBinding(BotContext Context, IBattleBot Bot);
