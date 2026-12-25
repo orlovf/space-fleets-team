@@ -92,7 +92,7 @@ public sealed class BattleStateTests
 
     private static void Reject(BattleReady ready) => Assert.Throws<ArgumentException>(() => new BattleState(ready));
 
-    private static BattleReady CreateReady()
+    internal static BattleReady CreateReady()
     {
         static BattleParticipant Participant() => new(new PlayerId(Guid.NewGuid()), new ApplicationId(Guid.NewGuid()),
             new FleetId(Guid.NewGuid()), new BotRef("pilot", "1"));
