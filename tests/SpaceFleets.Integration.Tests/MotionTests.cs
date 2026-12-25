@@ -13,6 +13,59 @@ public sealed class MotionTests
 {
     private static readonly Key<MotionCommands> Commands = new("motion.commands");
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1e-13)]
+    [InlineData(1e-8)]
+    [InlineData(-1e-8)]
+    public void DiagonalFlightPreservesContactAndLocalExitTime(double margin)
+    {
+        var battle = new BattleFlow().CreateBattle(limited: false);
+        var contactX = 150 + 400 / Math.Sqrt(2);
+        var options = new BattleSetupOptions(Width: contactX + margin);
+        var world = BattleWorld.Create(battle, options);
+        var state = new BattleState(BattleReadyMapper.FromWorld(world));
+        var shooter = world.Ships[0];
+        var sink = state.Orders.Bind(shooter.PlayerId);
+        state.Orders.OpenTick(1);
+        foreach (var action in new ShipAction[] { new Fire(), new Turn(45) })
+        {
+            var order = new ShipOrder(battle.BattleId, shooter.PlayerId, shooter.Id.FleetId,
+                shooter.Id, Guid.NewGuid(), 1, action);
+            Assert.Equal(OrderStatus.Accepted, sink.Submit(order).Status);
+        }
+
+        var rocket = Assert.Single(state.Advance(1).Rockets);
+        for (var tick = 2; tick <= 15; tick++)
+        {
+            var step = state.Advance(tick);
+            Assert.Equal(rocket, Assert.Single(step.RocketPaths).Start);
+            rocket = Assert.Single(step.Rockets);
+        }
+        var last = state.Advance(16);
+        Assert.Same(last, state.Advance(16));
+        var path = Assert.Single(last.RocketPaths);
+        Assert.Equal(rocket, path.Start);
+        if (margin >= 0)
+        {
+            Assert.False(path.Exited);
+            Assert.Equal(1, path.EndFraction);
+            Assert.Equal(contactX, path.End.X, 11);
+            Assert.Equal(path.End, Assert.Single(last.Rockets));
+            last = state.Advance(17);
+            var exit = Assert.Single(last.RocketPaths);
+            Assert.Equal(path.End, exit.Start);
+            path = exit;
+        }
+        Assert.True(path.Exited);
+        Assert.Empty(last.Rockets);
+        Assert.Equal(options.Width, path.End.X);
+        Assert.Equal((margin < 0 ? 1 : 0) + margin * Math.Sqrt(2) / 25, path.EndFraction, 12);
+        if (margin == 0)
+            Assert.Equal(0, path.EndFraction);
+        Assert.Empty(state.Advance(last.Tick + 1).RocketPaths);
+    }
+
     [Fact]
     public void RejectedFirstDisplacementAndScopeCleanupDoNotAffectAnotherBattle()
     {
@@ -54,10 +107,13 @@ public sealed class MotionTests
             Assert.Equal(OrderRejectionReason.CommandRejected, denied.Events[1].Reason);
             Assert.Equal(BattleEventKind.OrderRejected, denied.Events[1].Kind);
             Assert.Same(denied, rejected.Advance(1));
+            Assert.Equal(175, Assert.Single(denied.Rockets).Y);
 
             var step = moving.Advance(1);
             Assert.Equal(active.World.Ships[0] with { HeadingDegrees = 90, Speed = 50, Y = 155 }, step.Ships[0]);
-            Assert.Equal(new[] { BattleEventKind.ShipTurned, BattleEventKind.MovementStarted, BattleEventKind.ObjectsMoved },
+            Assert.Equal(175, Assert.Single(step.Rockets).Y);
+            Assert.Equal(new[] { BattleEventKind.ShipTurned, BattleEventKind.MovementStarted,
+                BattleEventKind.ShipFired, BattleEventKind.ObjectsMoved },
                 step.Events.Select(e => e.Kind));
             Assert.Same(step, moving.Advance(1));
         }
@@ -66,6 +122,7 @@ public sealed class MotionTests
         var next = moving.Advance(2);
         Assert.Equal(active.World.Ships[0] with { HeadingDegrees = 90, Speed = 50, Y = 160 }, next.Ships[0]);
         Assert.Equal(BattleEventKind.ObjectsMoved, Assert.Single(next.Events).Kind);
+        Assert.Equal(200, Assert.Single(next.Rockets).Y);
     }
 
     private static BattleState PrepareOrders(BattleSession session)
@@ -75,7 +132,7 @@ public sealed class MotionTests
         var owner = session.Bindings[0].Context;
         state.Orders.OpenTick(1);
         var sink = state.Orders.Bind(owner.PlayerId);
-        foreach (var action in new ShipAction[] { new StartMove(), new Turn(90) })
+        foreach (var action in new ShipAction[] { new Fire(), new StartMove(), new Turn(90) })
         {
             var order = new ShipOrder(owner.BattleId, owner.PlayerId, owner.FleetId, session.World.Ships[0].Id,
                 Guid.NewGuid(), 1, action);
