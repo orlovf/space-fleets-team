@@ -4,5 +4,7 @@ public enum BattleEndReason
 {
     ConnectionCancelled,
     Victory,
-    Draw
+    Draw,
+    InitializationFailed,
+    SimulationFailed
 }

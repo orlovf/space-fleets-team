@@ -146,6 +146,8 @@ public sealed class BattleCreationTests
     [InlineData(BattleEndReason.ConnectionCancelled)]
     [InlineData(BattleEndReason.Victory)]
     [InlineData(BattleEndReason.Draw)]
+    [InlineData(BattleEndReason.InitializationFailed)]
+    [InlineData(BattleEndReason.SimulationFailed)]
     public void OnlyTheCurrentTerminalNotificationReleasesParticipation(BattleEndReason reason)
     {
         var fixture = new Fixture();
