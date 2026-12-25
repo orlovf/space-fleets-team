@@ -14,7 +14,10 @@ public enum OrderRejectionReason
     FutureTick,
     MissingAction,
     InvalidTurn,
-    SlotTaken
+    SlotTaken,
+    AlreadyMoving,
+    CommandRejected,
+    UnsupportedAction
 }
 
 // Accepted means admitted to the tick. It says nothing about the result of execution.
