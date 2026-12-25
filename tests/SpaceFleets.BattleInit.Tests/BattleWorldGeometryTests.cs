@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using SpaceFleets.Contracts;
 using Xunit;
 using static SpaceFleets.BattleInit.Tests.BattleTestData;
 
