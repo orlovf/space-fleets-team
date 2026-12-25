@@ -21,7 +21,7 @@
 - [Решения](../docs/ai/DECISIONS.md)
 - [Event Storming](../docs/ai/EVENTS.md)
 - [Границы и состояние контрактов F-01](../docs/ai/CONTRACTS.md)
-- [Журнал промптов и их происхождение](../docs/ai/PROMPTS.md)
+- [Журнал промптов](../docs/ai/PROMPTS.md)
 - [Правила рабочего процесса](../docs/ai/rules/workflow.md)
 - [Критерии готовности](../docs/ai/rules/definition-of-done.md)
 - [Подтверждённые ошибки и проверки](../docs/ai/GOTCHAS.md)
