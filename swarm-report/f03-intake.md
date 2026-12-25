@@ -1,8 +1,12 @@
-# F-03. Регистрация боя и повторная доставка
+# F-03.1. Регистрация боя и повторная доставка
 
-21.12.2026 · Ветка `feature/f03-intake` · База `5be02fd` · **Ship — готово к человеческому ревью.**
+Работа 21.12.2026 · Ветка `feature/f03-intake` · База `5be02fd` · [Запросы](../docs/ai/PROMPTS.md#f03-intake)
 
-Выполнена первая подзадача [согласованного плана](f03-battle-init-plan.md) по [запросу из журнала](../docs/ai/PROMPTS.md). Добавлены 6 файлов, изменены 7. В solution включены [BattleInit](../src/SpaceFleets.BattleInit/SpaceFleets.BattleInit.csproj) с единственной ссылкой на Contracts и [проект xUnit](../tests/SpaceFleets.BattleInit.Tests/SpaceFleets.BattleInit.Tests.csproj). Обновлены прогресс, журнал, описание контрактов и состав решения.
+[PR #12](https://github.com/orlovf/space-fleets-team/pull/12) · Коммит `c1515ce` от 21.12.2026 · Слияние `95653d6` от 21.12.2026
+
+[Файлов в PR](https://github.com/orlovf/space-fleets-team/pull/12/files) — 13 (добавлено 6, изменено 7, удалено 0).
+
+**Ship — готово к человеческому ревью.** Выполнена первая подзадача [согласованного плана](f03-battle-init-plan.md). В solution включены [BattleInit](../src/SpaceFleets.BattleInit/SpaceFleets.BattleInit.csproj) с единственной ссылкой на Contracts и [проект xUnit](../tests/SpaceFleets.BattleInit.Tests/SpaceFleets.BattleInit.Tests.csproj). Обновлены прогресс, журнал, описание контрактов и состав решения.
 
 [BattleInitializer](../src/SpaceFleets.BattleInit/BattleInitializer.cs) реализует IBattleInitializer. Хост должен передавать один экземпляр на все повторы. Проверка ключа, сравнение и запись выполняются под одной блокировкой словаря. GetBattle возвращает сохранённый неизменяемый снимок или null. Равный по BattleCreated.Equals повтор получает исходный BattleId. Любое изменение при занятом ключе вызывает [BattleConflictException](../src/SpaceFleets.BattleInit/BattleConflictException.cs) до проверки нового содержимого. По существующей логике DeliverBattle исключение даёт Failed. Статус Conflict у отправителя зарезервирован для ответа с чужим ID.
 
@@ -49,5 +53,5 @@ dotnet test tests/SpaceFleets.BattleInit.Tests -c Release --no-build --no-restor
 
 ### Отложенные замечания ревью
 
-- **P3 · F-03.7, интеграция.** [Matchmaking](../src/SpaceFleets.Matchmaking/MatchmakingService.Battles.cs#L12) и [BattleInit](../src/SpaceFleets.BattleInit/BattleInitializer.cs#L9) независимо задают 30 секунд. Проверить доставку реального снимка через DeliverBattle, исходный ConnectDeadline и его сохранение при повторе. Если срок станет настраиваемым, согласовать единый источник значения.
-- **P3 · F-03.2–6, границы блокировки.** [Accept](../src/SpaceFleets.BattleInit/BattleInitializer.cs#L21) держит общую блокировку при проверке снимка. При расширении сохранить атомарность переходов и выполнять внешние вызовы, создание Scope, ботов и запуск F-04 за пределами общей блокировки. Проверить доступность второго боя во время подготовки первого.
+- **P3 · F-03.7, интеграция.** [Matchmaking](../src/SpaceFleets.Matchmaking/MatchmakingService.Battles.cs#L12) и [BattleInit](../src/SpaceFleets.BattleInit/BattleInitializer.cs#L11) независимо задают 30 секунд. Проверить доставку реального снимка через DeliverBattle, исходный ConnectDeadline и его сохранение при повторе. Если срок станет настраиваемым, согласовать единый источник значения.
+- **P3 · F-03.2–6, границы блокировки.** [Accept](../src/SpaceFleets.BattleInit/BattleInitializer.cs#L49) держит общую блокировку при проверке снимка. При расширении сохранить атомарность переходов и выполнять внешние вызовы, создание Scope, ботов и запуск F-04 за пределами общей блокировки. Проверить доступность второго боя во время подготовки первого.
