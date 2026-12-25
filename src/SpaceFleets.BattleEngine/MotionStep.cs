@@ -8,9 +8,11 @@ namespace SpaceFleets.BattleEngine;
 internal sealed class MotionStep(BattleReady ready, MotionCommands commands, ShipSnapshot[] draft)
 {
     private readonly List<BattleEvent> events = new();
+    private readonly List<RocketFlight> launches = new();
     private readonly Dictionary<int, (ShipSnapshot Before, int EventIndex)> starts = new();
 
-    internal ImmutableArray<BattleEvent> Execute(TickOrders batch)
+    internal (BattleSnapshot Snapshot, ImmutableArray<RocketFlight> Flights) Execute(
+        TickOrders batch, ImmutableArray<RocketFlight> flights)
     {
         foreach (var receipt in batch.Receipts)
         {
@@ -18,7 +20,7 @@ internal sealed class MotionStep(BattleReady ready, MotionCommands commands, Shi
                 events.Add(ForOrder(receipt.Order, BattleEventKind.OrderRejected, receipt.Reason));
         }
 
-        // OrderInbox has already sorted all turns before all starts.
+        // OrderInbox sorts turns, starts and shots before any object moves.
         foreach (var order in batch.Orders)
         {
             var offset = order.PlayerId == ready.Battle.Participants[0].PlayerId ? 0 : ready.Settings.ShipsPerFleet;
@@ -31,8 +33,31 @@ internal sealed class MotionStep(BattleReady ready, MotionCommands commands, Shi
             if (ship.IsActive && ship.Speed != 0)
                 Move(index, ship);
         }
+        var paths = ImmutableArray.CreateBuilder<RocketPath>(flights.Length + launches.Count);
+        var nextFlights = ImmutableArray.CreateBuilder<RocketFlight>();
+        var survivors = ImmutableArray.CreateBuilder<RocketSnapshot>();
+        foreach (var flight in flights)
+            AdvanceFlight(flight);
+        foreach (var flight in launches)
+            AdvanceFlight(flight);
         events.Add(new BattleEvent(BattleEventKind.ObjectsMoved));
-        return events.ToImmutableArray();
+
+        void AdvanceFlight(RocketFlight flight)
+        {
+            var path = flight.Advance(ready.Settings, BattleState.TickSeconds);
+            paths.Add(path);
+            if (path.Exited)
+                return;
+            survivors.Add(path.End);
+            nextFlights.Add(flight with { Current = path.End, CompletedTicks = flight.CompletedTicks + 1 });
+        }
+        var snapshot = new BattleSnapshot(ready.Battle.BattleId, batch.Tick, draft.ToImmutableArray())
+        {
+            Events = events.ToImmutableArray(),
+            Rockets = survivors.ToImmutable(),
+            RocketPaths = paths.MoveToImmutable()
+        };
+        return (snapshot, nextFlights.ToImmutable());
     }
 
     private void Apply(ShipOrder order, int index)
@@ -47,13 +72,13 @@ internal sealed class MotionStep(BattleReady ready, MotionCommands commands, Shi
                 command = commands.Turn(target, turn.DeltaDegrees);
                 success = BattleEventKind.ShipTurned;
                 break;
-            case StartMove:
+            case Fire:
+                FireRocket(order, ship);
+                return;
+            default: // StartMove is the remaining action in the closed set.
                 command = commands.StartMove(target);
                 success = BattleEventKind.MovementStarted;
                 break;
-            default:
-                events.Add(ForOrder(order, BattleEventKind.OrderRejected, OrderRejectionReason.UnsupportedAction));
-                return;
         }
 
         if (!command.Execute())
@@ -65,6 +90,20 @@ internal sealed class MotionStep(BattleReady ready, MotionCommands commands, Shi
             starts.Add(index, (ship, events.Count));
         draft[index] = target.Snapshot();
         events.Add(ForOrder(order, success));
+    }
+
+    private void FireRocket(ShipOrder order, ShipSnapshot ship)
+    {
+        var weapon = new ShipWeaponAdapter(ship);
+        var command = commands.Fire(weapon, new RocketId(order.BattleId, order.PlayerId, order.OrderId));
+        if (!command.Execute())
+        {
+            events.Add(ForOrder(order, BattleEventKind.OrderRejected, command.RejectionReason));
+            return;
+        }
+        var rocket = weapon.Pending ?? throw new System.InvalidOperationException("Fire succeeded without a rocket.");
+        launches.Add(new RocketFlight(rocket));
+        events.Add(ForOrder(order, BattleEventKind.ShipFired));
     }
 
     private void Move(int index, ShipSnapshot ship)

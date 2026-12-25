@@ -25,6 +25,7 @@
 - [Передача готового мира и снимок тика 0](../docs/ai/CONTRACTS.md#f04-ready)
 - [Приём приказов, журнал квитанций и закрытие пакета](../docs/ai/CONTRACTS.md#f04-orders)
 - [Управляемый шаг, повтор и откат движения](../docs/ai/CONTRACTS.md#f04-motion)
+- [Выстрел, траектория ракеты и выход за поле](../docs/ai/CONTRACTS.md#f04-fire)
 - [Журнал промптов](../docs/ai/PROMPTS.md)
 - [Правила рабочего процесса](../docs/ai/rules/workflow.md)
 - [Критерии готовности](../docs/ai/rules/definition-of-done.md)
