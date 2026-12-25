@@ -30,11 +30,19 @@ public sealed class OrderInbox
 
     public void OpenTick(int targetTick)
     {
-        if (closed || open || targetTick != tick + 1 || targetTick > state.Ready.Battle.SelectedProfile.MaxTicks)
+        if (closed || open || targetTick != tick + 1 || tick != state.CurrentSnapshot.Tick ||
+            targetTick > state.Ready.Battle.SelectedProfile.MaxTicks)
             throw new InvalidOperationException("Only the next tick of an active battle can be opened.");
 
         tick = targetTick;
         open = true;
+    }
+
+    internal TickOrders TakeForStep(int expectedTick)
+    {
+        if (tick < expectedTick)
+            OpenTick(expectedTick);
+        return CloseTick(expectedTick);
     }
 
     public TickOrders CloseTick(int targetTick)
@@ -60,6 +68,13 @@ public sealed class OrderInbox
     }
 
     public void Close()
+    {
+        if (state.Advancing)
+            throw new InvalidOperationException("Busy");
+        Abort();
+    }
+
+    internal void Abort()
     {
         open = false;
         closed = true;
