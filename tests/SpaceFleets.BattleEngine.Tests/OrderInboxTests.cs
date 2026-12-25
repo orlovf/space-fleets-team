@@ -81,6 +81,7 @@ public sealed class OrderInboxTests
         Assert.Same(receipt, Assert.Single(batch.Receipts));
         Assert.Equal(OrderStatus.Closed, Left.Submit(order).Status);
 
+        state.Advance(1);
         state.Ships[0] = state.Ships[0] with { IsActive = false };
         Inbox.OpenTick(2);
         Assert.Same(receipt, Left.Submit(order));
@@ -101,6 +102,7 @@ public sealed class OrderInboxTests
         Reject(denied, OrderRejectionReason.FutureTick);
         Reject(Left.Submit(Order(tick: 0)), OrderRejectionReason.StaleTick);
         Assert.Empty(Inbox.CloseTick(1).Orders);
+        state.Advance(1);
         Inbox.OpenTick(2);
         Assert.Same(denied, Left.Submit(future));
         Assert.Equal(OrderStatus.Conflict, Left.Submit(future with { TargetTick = 1 }).Status);
@@ -182,6 +184,7 @@ public sealed class OrderInboxTests
         var batch = Inbox.CloseTick(1);
         Assert.Single(batch.Orders);
         Assert.Equal(3, batch.Receipts.Length);
+        state.Advance(1);
         Inbox.OpenTick(2);
         Assert.Equal(OrderStatus.Accepted, Left.Submit(Order(tick: 2)).Status);
         Assert.Equal(OrderStatus.Accepted, Left.Submit(Order(new StartMove(), 2)).Status);
@@ -274,6 +277,8 @@ public sealed class OrderInboxTests
         Assert.Same(batch, Inbox.CloseTick(1));
         Assert.Equal(order, Assert.Single(batch.Orders));
         Assert.Throws<InvalidOperationException>(() => Inbox.OpenTick(1));
+        Assert.Throws<InvalidOperationException>(() => Inbox.OpenTick(2));
+        state.Advance(1);
         Inbox.OpenTick(2);
         Assert.Empty(Left.SubmitBatch([]));
         Inbox.Close();
@@ -290,12 +295,14 @@ public sealed class OrderInboxTests
         {
             Inbox.OpenTick(tick);
             Assert.Empty(Inbox.CloseTick(tick).Orders);
+            state.Advance(tick);
         }
         Inbox.OpenTick(1200);
         Reject(Left.Submit(Order(tick: 1201)), OrderRejectionReason.FutureTick);
         var final = Order(tick: 1200);
         Assert.Equal(OrderStatus.Accepted, Left.Submit(final).Status);
         Assert.Equal(final, Assert.Single(Inbox.CloseTick(1200).Orders));
+        state.Advance(1200);
         Assert.Throws<InvalidOperationException>(() => Inbox.OpenTick(1201));
         Assert.Equal(0, state.InitialSnapshot.Tick);
     }
