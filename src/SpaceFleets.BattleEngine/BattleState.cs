@@ -16,10 +16,12 @@ public sealed class BattleState
         InitialSnapshot = new BattleSnapshot(ready.Battle.BattleId, ready.InitialTick, ready.Ships);
         // All elements are immutable. Replacing a ship affects only this battle's working array.
         Ships = ready.Ships.AsSpan().ToArray();
+        Orders = new OrderInbox(this);
     }
 
     public BattleReady Ready { get; }
     public BattleSnapshot InitialSnapshot { get; }
+    public OrderInbox Orders { get; }
     internal ShipSnapshot[] Ships { get; }
 
     private static void ValidateRoster(BattleReady ready)
