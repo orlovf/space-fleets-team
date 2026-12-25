@@ -157,6 +157,8 @@ python3 .codex/hooks/harness_gate.py verify
 
 ## Проверка планирования
 
-Изменены три документа — этот план, [прогресс](../docs/ai/PROGRESS.md) и [промпты](../docs/ai/PROMPTS.md). Файлы `docs/ai/rules/workflow.md` и `docs/ai/rules/definition-of-done.md` в дереве отсутствуют. Использованы доступные правила архитектуры, стека и безопасности. Проверки реализации F-04 пока только запланированы.
+В коммите `a951313` относительно `5429136` затронуто пять документов. Добавлен этот план, обновлены [контракты](../docs/ai/CONTRACTS.md), [решения](../docs/ai/DECISIONS.md), [прогресс](../docs/ai/PROGRESS.md) и [журнал промптов](../docs/ai/PROMPTS.md). Удалённых файлов нет.
+
+В PR №21 (`5429136`) добавлены [правила рабочего процесса](../docs/ai/rules/workflow.md) и [критерии готовности](../docs/ai/rules/definition-of-done.md). Они действуют вместе с правилами архитектуры, стека и безопасности. Проверки реализации F-04 пока только запланированы.
 
 Первый запуск через системный dotnet остановился с `A compatible .NET SDK was not found.` После `$env:Path="C:\Program Files (x86)\dotnet;$env:Path"` SDK 10.0.402 и `python3 .codex/hooks/harness_gate.py verify` дали код 0. Debug-сборка и 206 тестов прошли (6 Contracts, 55 Matchmaking, 126 BattleInit, 19 Integration). Покрытие заново не измерялось.
