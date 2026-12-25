@@ -6,7 +6,9 @@ namespace SpaceFleets.BattleEngine;
 
 public sealed class BattleState
 {
+    internal const double TickSeconds = 0.1;
     private readonly MotionCommands commands;
+    private ImmutableArray<RocketFlight> flights = [];
     internal bool Advancing { get; private set; }
 
     public BattleState(BattleReady ready, MotionCommands? commands = null)
@@ -45,12 +47,9 @@ public sealed class BattleState
         try
         {
             var draft = (ShipSnapshot[])Ships.Clone();
-            var events = new MotionStep(Ready, commands, draft).Execute(batch);
-            var snapshot = new BattleSnapshot(Ready.Battle.BattleId, expectedTick, draft.ToImmutableArray())
-            {
-                Events = events
-            };
+            var (snapshot, nextFlights) = new MotionStep(Ready, commands, draft).Execute(batch, flights);
             Ships = draft;
+            flights = nextFlights;
             CurrentSnapshot = snapshot;
             return snapshot;
         }

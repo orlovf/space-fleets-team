@@ -178,7 +178,7 @@ public sealed class MotionStepTests
     }
 
     [Fact]
-    public void RejectedReceiptIsReportedOnceAndFireDoesNotExecute()
+    public void RejectedReceiptIsReportedOnceBeforeSuccessfulFire()
     {
         var state = new BattleState(Ready());
         state.Orders.OpenTick(1);
@@ -192,8 +192,7 @@ public sealed class MotionStepTests
         {
             new BattleEvent(BattleEventKind.OrderRejected, invalid.ShipId, invalid.PlayerId, invalid.OrderId,
                 OrderRejectionReason.InvalidTurn),
-            new BattleEvent(BattleEventKind.OrderRejected, fire.ShipId, fire.PlayerId, fire.OrderId,
-                OrderRejectionReason.UnsupportedAction),
+            new BattleEvent(BattleEventKind.ShipFired, fire.ShipId, fire.PlayerId, fire.OrderId),
             new BattleEvent(BattleEventKind.ObjectsMoved)
         }, first.Events);
         Assert.Equal(state.Ready.Ships.AsSpan(), first.Ships.AsSpan());
