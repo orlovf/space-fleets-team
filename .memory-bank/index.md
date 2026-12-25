@@ -21,5 +21,10 @@
 - [Решения](../docs/ai/DECISIONS.md)
 - [Event Storming](../docs/ai/EVENTS.md)
 - [Границы и состояние контрактов F-01](../docs/ai/CONTRACTS.md)
+- [Журнал промптов и их происхождение](../docs/ai/PROMPTS.md)
+- [Правила рабочего процесса](../docs/ai/rules/workflow.md)
+- [Критерии готовности](../docs/ai/rules/definition-of-done.md)
+- [Итоговый аудит F-02](../swarm-report/f02-final-audit.md)
+- [Итоговый аудит F-03](../swarm-report/f03-final-audit.md)
 <!-- fleet-memory:end -->
 - [Стек, состав solution и команды сборки](../docs/ai/rules/stack.md)
