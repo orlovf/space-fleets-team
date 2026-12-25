@@ -6,11 +6,6 @@ using SpaceFleets.Contracts;
 
 namespace SpaceFleets.BattleInit;
 
-public readonly record struct ShipId(FleetId FleetId, int Number);
-
-public sealed record ShipSnapshot(ShipId Id, PlayerId PlayerId, double X, double Y,
-    double HeadingDegrees, double Speed, double Radius, bool IsActive, int? Fuel);
-
 public sealed class BattleWorld
 {
     private BattleWorld(BattleCreated battle, BattleSetupOptions options, ImmutableArray<ShipSnapshot> ships)

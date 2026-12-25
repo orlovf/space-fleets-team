@@ -32,7 +32,7 @@ public sealed class BattleSession : IDisposable
         }
     }
 
-    public int InitialTick => 0;
+    public int InitialTick => BattleReady.StartTick;
     public BattleWorld World { get; }
     public ImmutableArray<BotBinding> Bindings { get; }
     public BattleScope Scope { get; }

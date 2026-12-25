@@ -22,6 +22,7 @@
 - [Event Storming](../docs/ai/EVENTS.md)
 - [Границы и состояние контрактов F-01](../docs/ai/CONTRACTS.md)
 - [Подтверждение завершения и повторы LocalHost](../docs/ai/CONTRACTS.md#f04-termination)
+- [Передача готового мира и снимок тика 0](../docs/ai/CONTRACTS.md#f04-ready)
 - [Журнал промптов](../docs/ai/PROMPTS.md)
 - [Правила рабочего процесса](../docs/ai/rules/workflow.md)
 - [Критерии готовности](../docs/ai/rules/definition-of-done.md)

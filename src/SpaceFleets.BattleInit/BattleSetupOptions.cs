@@ -1,8 +1,7 @@
 using System;
+using SpaceFleets.Contracts;
 
 namespace SpaceFleets.BattleInit;
-
-public enum Formation { Mirror }
 
 public sealed record BattleSetupOptions(
     double Width = 1000,
