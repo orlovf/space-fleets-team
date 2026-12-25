@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/SpaceFleets.BattleInit/SpaceFleets.BattleInit.csproj" />
+    <ProjectReference Include="../../src/SpaceFleets.LocalHost/SpaceFleets.LocalHost.csproj" />
     <ProjectReference Include="../../src/SpaceFleets.Matchmaking/SpaceFleets.Matchmaking.csproj" />
   </ItemGroup>
   <ItemGroup>

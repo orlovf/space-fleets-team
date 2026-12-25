@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using SpaceFleets.Contracts;
 
 namespace SpaceFleets.Matchmaking;
@@ -22,8 +23,7 @@ public sealed partial class MatchmakingService : IParticipationConfirmationSink,
     private readonly Dictionary<GroupId, PlayerId> declinedBy = new();
     private readonly HashSet<(ApplicationId First, ApplicationId Second)> excludedPairs = new();
     private readonly List<MatchmakingEvent> events = new();
-    private long nextTicket;
-    private long servingTicket;
+    private Task tail = Task.CompletedTask;
 
     public MatchmakingService(
         TimeProvider clock, RuleProfileCatalog profiles, Func<Guid>? newGroupId = null, Func<Guid>? newBattleEntityId = null)
@@ -280,27 +280,25 @@ public sealed partial class MatchmakingService : IParticipationConfirmationSink,
             throw new InvalidOperationException("A state transition cannot call another transition.");
 
         DateTimeOffset receivedAt;
+        Task previous;
+        var finished = new TaskCompletionSource();
         lock (ingress)
         {
             receivedAt = clock.GetUtcNow();
-            var ticket = nextTicket++;
-            // A waiting input keeps its original timestamp while the previous transition runs.
-            while (ticket != servingTicket)
-                Monitor.Wait(ingress);
+            previous = tail;
+            // An interrupted waiter may finish early. Its successors must still wait for its predecessor.
+            tail = previous.IsCompleted ? finished.Task : Task.WhenAll(previous, finished.Task);
         }
 
         try
         {
+            previous.GetAwaiter().GetResult();
             lock (state)
                 return transition(receivedAt);
         }
         finally
         {
-            lock (ingress)
-            {
-                servingTicket++;
-                Monitor.PulseAll(ingress);
-            }
+            finished.SetResult();
         }
     }
 }
