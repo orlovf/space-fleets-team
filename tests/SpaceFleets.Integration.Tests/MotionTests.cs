@@ -114,7 +114,7 @@ public sealed class MotionTests
             Assert.Equal(active.World.Ships[0] with { HeadingDegrees = 90, Speed = 50, Y = 155 }, step.Ships[0]);
             Assert.Equal(175, Assert.Single(step.Rockets).Y);
             Assert.Equal(new[] { BattleEventKind.ShipTurned, BattleEventKind.MovementStarted,
-                BattleEventKind.ShipFired, BattleEventKind.ObjectsMoved },
+                BattleEventKind.ShipFired, BattleEventKind.ObjectsMoved, BattleEventKind.BattleContinues },
                 step.Events.Select(e => e.Kind));
             Assert.Same(step, moving.Advance(1));
         }
@@ -122,7 +122,8 @@ public sealed class MotionTests
         Assert.True(active.OrdersOpen);
         var next = moving.Advance(2);
         Assert.Equal(active.World.Ships[0] with { HeadingDegrees = 90, Speed = 50, Y = 160 }, next.Ships[0]);
-        Assert.Equal(BattleEventKind.ObjectsMoved, Assert.Single(next.Events).Kind);
+        Assert.Equal(new[] { BattleEventKind.ObjectsMoved, BattleEventKind.BattleContinues },
+            next.Events.Select(e => e.Kind));
         Assert.Equal(200, Assert.Single(next.Rockets).Y);
     }
 

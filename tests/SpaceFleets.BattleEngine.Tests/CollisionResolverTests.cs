@@ -159,7 +159,10 @@ public sealed class CollisionResolverTests
         Assert.Equal(0.8, path.EndFraction, 12);
         Assert.Equal(640, path.End.X, 10);
         Assert.Empty(hit.Rockets);
-        Assert.Empty(state.Advance(2).RocketPaths);
+        Assert.Equal(BattleEventKind.WinnerDetermined, hit.Events[^2].Kind);
+        Assert.Equal(BattleEventKind.BattleEnded, hit.Events[^1].Kind);
+        Assert.Throws<InvalidOperationException>(() => state.Advance(2));
+        Assert.Same(hit, state.Advance(1));
     }
 
     [Fact]

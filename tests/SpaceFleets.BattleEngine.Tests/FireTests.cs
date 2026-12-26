@@ -70,13 +70,16 @@ public sealed class FireTests
     [Fact]
     public void ExitDropsTheRocketButRetainsItsLastPathForOneTick()
     {
-        var state = new BattleState(BattleStateTests.CreateReady());
+        var state = new BattleState(MotionStepTests.WithSecondRow(BattleStateTests.CreateReady()));
         state.Orders.OpenTick(1);
         Submit(state, new Fire());
         Submit(state, new Turn(180));
         state.Advance(1);
         state.Ships[0] = state.Ships[0] with { IsActive = false };
-        state.Advance(2);
+        var second = state.Advance(2);
+        Assert.False(second.Ships[0].IsActive);
+        Assert.Equal(30, Assert.Single(second.Rockets).X);
+        Assert.Equal(BattleEventKind.BattleContinues, second.Events[^1].Kind);
         var third = state.Advance(3);
         var last = state.Advance(4);
         Assert.Empty(last.Rockets);

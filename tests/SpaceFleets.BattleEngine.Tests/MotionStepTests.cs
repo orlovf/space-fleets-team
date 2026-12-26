@@ -17,6 +17,19 @@ public sealed class MotionStepTests
         };
     }
 
+    internal static BattleReady WithSecondRow(BattleReady ready)
+    {
+        static ShipSnapshot Second(ShipSnapshot ship) =>
+            ship with { Id = new ShipId(ship.Id.FleetId, 2), Y = 320 };
+        var left = ready.Ships[0];
+        var right = ready.Ships[1];
+        return ready with
+        {
+            Settings = ready.Settings with { ShipsPerFleet = 2 },
+            Ships = [left, Second(left), right, Second(right)]
+        };
+    }
+
     private static ShipOrder Submit(BattleState state, ShipAction action, int index = 0)
     {
         var ship = state.Ships[index];
@@ -42,11 +55,13 @@ public sealed class MotionStepTests
         {
             new BattleEvent(BattleEventKind.ShipTurned, turn.ShipId, turn.PlayerId, turn.OrderId),
             new BattleEvent(BattleEventKind.MovementStarted, start.ShipId, start.PlayerId, start.OrderId),
-            new BattleEvent(BattleEventKind.ObjectsMoved)
+            new BattleEvent(BattleEventKind.ObjectsMoved),
+            new BattleEvent(BattleEventKind.BattleContinues)
         }, first.Events);
         var second = state.Advance(2);
         Assert.Equal(230, second.Ships[0].Y);
-        Assert.Equal(BattleEventKind.ObjectsMoved, Assert.Single(second.Events).Kind);
+        Assert.Equal(new[] { BattleEventKind.ObjectsMoved, BattleEventKind.BattleContinues },
+            second.Events.Select(e => e.Kind));
         Assert.Equal(235, first.Ships[0].Y);
         Assert.Equal(240, initial.Ships[0].Y);
         Assert.Empty(initial.Events);
@@ -123,9 +138,12 @@ public sealed class MotionStepTests
     [Fact]
     public void InactiveShipsStayPutAndWallContactAllowsRestartInward()
     {
-        var ready = Ready(50);
-        var stopped = ready.Ships[1] with { IsActive = false };
-        var state = new BattleState(ready with { Ships = [ready.Ships[0] with { X = 622 }, stopped] });
+        var ready = WithSecondRow(Ready(50));
+        var stopped = ready.Ships[2] with { IsActive = false };
+        var state = new BattleState(ready with
+        {
+            Ships = [ready.Ships[0] with { X = 622 }, ready.Ships[1], stopped, ready.Ships[3]]
+        });
         var contact = state.Advance(1);
         Assert.Equal(625, contact.Ships[0].X);
         Assert.Equal(0, contact.Ships[0].Speed);
@@ -136,7 +154,7 @@ public sealed class MotionStepTests
         var next = state.Advance(3);
         Assert.Equal(620, next.Ships[0].X);
         Assert.Equal(50, next.Ships[0].Speed);
-        Assert.Equal(stopped, next.Ships[1]);
+        Assert.Equal(stopped, next.Ships[2]);
     }
 
     [Fact]
@@ -193,12 +211,14 @@ public sealed class MotionStepTests
             new BattleEvent(BattleEventKind.OrderRejected, invalid.ShipId, invalid.PlayerId, invalid.OrderId,
                 OrderRejectionReason.InvalidTurn),
             new BattleEvent(BattleEventKind.ShipFired, fire.ShipId, fire.PlayerId, fire.OrderId),
-            new BattleEvent(BattleEventKind.ObjectsMoved)
+            new BattleEvent(BattleEventKind.ObjectsMoved),
+            new BattleEvent(BattleEventKind.BattleContinues)
         }, first.Events);
         Assert.Equal(state.Ready.Ships.AsSpan(), first.Ships.AsSpan());
         Assert.NotEqual(first, first with { Events = [] });
         Assert.Same(first, state.Advance(1));
-        Assert.Single(state.Advance(2).Events);
+        Assert.Equal(new[] { BattleEventKind.ObjectsMoved, BattleEventKind.BattleContinues },
+            state.Advance(2).Events.Select(e => e.Kind));
     }
 
     [Fact]
@@ -216,8 +236,13 @@ public sealed class MotionStepTests
         var start = Submit(state, new StartMove());
         var snapshot = state.Advance(1);
         Assert.Equal(ready.Ships[0] with { HeadingDegrees = 45 }, snapshot.Ships[0]);
-        Assert.Equal(new[] { BattleEventKind.ShipTurned, BattleEventKind.OrderRejected, BattleEventKind.ObjectsMoved },
-            snapshot.Events.Select(e => e.Kind));
+        Assert.Equal(new[]
+        {
+            BattleEventKind.ShipTurned,
+            BattleEventKind.OrderRejected,
+            BattleEventKind.ObjectsMoved,
+            BattleEventKind.BattleContinues
+        }, snapshot.Events.Select(e => e.Kind));
         Assert.Equal(start.OrderId, snapshot.Events[1].OrderId);
         Assert.Equal(OrderRejectionReason.CommandRejected, snapshot.Events[1].Reason);
         Assert.Equal(snapshot.Ships[0], state.Advance(2).Ships[0]);
@@ -247,7 +272,8 @@ public sealed class MotionStepTests
         {
             new BattleEvent(BattleEventKind.OrderRejected, start.ShipId, start.PlayerId, start.OrderId,
                 OrderRejectionReason.CommandRejected),
-            new BattleEvent(BattleEventKind.ObjectsMoved)
+            new BattleEvent(BattleEventKind.ObjectsMoved),
+            new BattleEvent(BattleEventKind.BattleContinues)
         }, result.Events);
         Assert.Equal(result.Ships.AsSpan(), state.Advance(2).Ships.AsSpan());
     }

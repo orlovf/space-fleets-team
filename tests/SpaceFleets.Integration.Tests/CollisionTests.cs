@@ -53,11 +53,25 @@ public sealed class CollisionTests
         Assert.Empty(hit.Rockets);
         Assert.False(Assert.Single(hit.RocketPaths).Exited);
         Assert.Equal(world.Ships[4].Id, Assert.Single(hit.Ships, s => !s.IsActive).Id);
+        Assert.Equal(BattleStatus.Active, hit.Status);
+        Assert.Null(hit.Result);
+        Assert.Equal(BattleEventKind.BattleContinues, hit.Events[^1].Kind);
+
+        state.Orders.OpenTick(9);
+        var denied = SubmitFire(state, 4, 9);
+        Assert.Equal(OrderStatus.Rejected, denied.Status);
+        Assert.Equal(OrderRejectionReason.InactiveShip, denied.Reason);
+        var next = state.Advance(9);
+        Assert.Empty(next.Rockets);
+        Assert.DoesNotContain(next.Events, e => e.Kind == BattleEventKind.ObjectsDestroyed);
+        Assert.Equal(BattleEventKind.BattleContinues, next.Events[^1].Kind);
     }
 
     [Theory]
     [InlineData(1, false)]
     [InlineData(1, true)]
+    [InlineData(1172, false)]
+    [InlineData(1172, true)]
     [InlineData(1173, false)]
     [InlineData(1173, true)]
     public void MirroredShipsAreHitOnTheTwentyEighthFlightStep(int launchTick, bool bothFire)
@@ -68,18 +82,21 @@ public sealed class CollisionTests
         while (state.CurrentSnapshot.Tick < hitTick - 1)
             state.Advance(state.CurrentSnapshot.Tick + 1);
         var before = state.CurrentSnapshot;
+        Assert.Equal(BattleStatus.Active, before.Status);
+        Assert.Null(before.Result);
+        Assert.Equal(BattleEventKind.BattleContinues, before.Events[^1].Kind);
         Assert.All(before.Ships, ship => Assert.True(ship.IsActive));
         Assert.Equal(825, before.Rockets[0].X);
         if (bothFire)
             Assert.Equal(175, before.Rockets[1].X);
 
         var hit = state.Advance(hitTick);
-        Assert.Same(hit, state.Advance(hitTick));
+        Assert.Equal(hitTick, hit.Tick);
         Assert.Empty(hit.Rockets);
         Assert.Equal(!bothFire, hit.Ships[0].IsActive);
         Assert.False(hit.Ships[1].IsActive);
         Assert.Equal(BattleEventKind.ObjectsMoved, hit.Events[0].Kind);
-        var losses = hit.Events.Skip(1).ToArray();
+        var losses = hit.Events.Skip(1).SkipLast(2).ToArray();
         Assert.Equal(bothFire ? 4 : 2, losses.Length);
         Assert.All(losses, loss =>
         {
@@ -92,16 +109,10 @@ public sealed class CollisionTests
         foreach (var ship in hit.Ships.Where(ship => !ship.IsActive))
             Assert.Single(losses, loss => loss.ShipId == ship.Id);
 
-        if (hitTick == 28)
-        {
-            state.Orders.OpenTick(29);
-            var denied = SubmitFire(state, 1, 29);
-            Assert.Equal(OrderStatus.Rejected, denied.Status);
-            Assert.Equal(OrderRejectionReason.InactiveShip, denied.Reason);
-            var next = state.Advance(29);
-            Assert.Empty(next.Rockets);
-            Assert.DoesNotContain(next.Events, e => e.Kind == BattleEventKind.ObjectsDestroyed);
-        }
+        AssertTerminal(state, hit, bothFire ? BattleResultReason.MutualDestruction : BattleResultReason.Elimination,
+            bothFire ? null : before.Ships[0].Id.FleetId);
+        Assert.All(before.Ships, ship => Assert.True(ship.IsActive));
+        Assert.Null(before.Result);
     }
 
     [Fact]
@@ -109,13 +120,38 @@ public sealed class CollisionTests
     {
         using var session = Start();
         var state = Launch(session, 1174, false);
-        for (var tick = 1174; tick <= 1200; tick++)
+        for (var tick = 1174; tick <= 1199; tick++)
             state.Advance(tick);
-        var last = state.CurrentSnapshot;
-        Assert.Same(last, state.Advance(1200));
+        Assert.Equal(BattleStatus.Active, state.CurrentSnapshot.Status);
+        Assert.Equal(BattleEventKind.BattleContinues, state.CurrentSnapshot.Events[^1].Kind);
+        Assert.Null(state.Result);
+        var last = state.Advance(1200);
+        Assert.Equal(1200, last.Tick);
+        AssertTerminal(state, last, BattleResultReason.TickLimit, null);
         Assert.Equal(825, Assert.Single(last.Rockets).X);
         Assert.All(last.Ships, ship => Assert.True(ship.IsActive));
         Assert.DoesNotContain(last.Events, e => e.Kind == BattleEventKind.ObjectsDestroyed);
+    }
+
+    private static void AssertTerminal(BattleState state, BattleSnapshot last, BattleResultReason reason, FleetId? winner)
+    {
+        Assert.Equal(BattleStatus.Finished, last.Status);
+        var result = Assert.IsType<BattleResult>(last.Result);
+        Assert.Equal(last.Tick, result.FinalTick);
+        Assert.Equal(winner.HasValue ? BattleOutcome.Victory : BattleOutcome.Draw, result.Outcome);
+        Assert.Equal(reason, result.Reason);
+        Assert.Equal(winner, result.WinnerFleetId);
+        Assert.Equal(winner.HasValue ? BattleEventKind.WinnerDetermined : BattleEventKind.Draw, last.Events[^2].Kind);
+        Assert.Equal(winner, last.Events[^2].WinnerFleetId);
+        Assert.Equal(BattleEventKind.BattleEnded, last.Events[^1].Kind);
+        Assert.DoesNotContain(last.Events, e => e.Kind == BattleEventKind.BattleContinues);
+
+        Assert.Same(last, state.Advance(last.Tick));
+        Assert.Throws<InvalidOperationException>(() => state.Orders.OpenTick(last.Tick + 1));
+        Assert.Equal(OrderStatus.Closed, SubmitFire(state, 0, last.Tick + 1).Status);
+        Assert.Throws<InvalidOperationException>(() => state.Advance(last.Tick + 1));
+        Assert.Same(last, state.CurrentSnapshot);
+        Assert.Same(result, state.Result);
     }
 
     private static BattleState Launch(BattleSession session, int tick, bool bothFire)
