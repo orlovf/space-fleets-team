@@ -2,6 +2,11 @@ using System;
 
 namespace SpaceFleets.BattleEngine;
 
+internal interface IPathRecorder
+{
+    double EndFraction { set; }
+}
+
 public interface IMovable
 {
     double X { get; set; }
@@ -28,6 +33,8 @@ public sealed class MoveCommand(IMovable target, double width, double height, do
         var path = LinearPath.Trace(x, y, heading, distance, width, height, radius);
         target.X = path.X;
         target.Y = path.Y;
+        if (target is IPathRecorder recorder)
+            recorder.EndFraction = path.Fraction;
         if (path.TouchedBoundary)
             target.Speed = 0;
         return true;
