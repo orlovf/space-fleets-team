@@ -71,10 +71,10 @@ public sealed class OrderInbox
     {
         if (state.Advancing)
             throw new InvalidOperationException("Busy");
-        Abort();
+        Seal();
     }
 
-    internal void Abort()
+    internal void Seal()
     {
         open = false;
         closed = true;

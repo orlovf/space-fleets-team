@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using SpaceFleets.Contracts;
@@ -12,7 +13,7 @@ internal sealed class MotionStep(BattleReady ready, MotionCommands commands, Shi
     private readonly Dictionary<int, (ShipSnapshot Before, int EventIndex)> starts = new();
 
     internal (BattleSnapshot Snapshot, ImmutableArray<RocketFlight> Flights) Execute(
-        TickOrders batch, ImmutableArray<RocketFlight> flights)
+        TickOrders batch, ImmutableArray<RocketFlight> flights, TimeProvider clock)
     {
         foreach (var receipt in batch.Receipts)
         {
@@ -64,8 +65,10 @@ internal sealed class MotionStep(BattleReady ready, MotionCommands commands, Shi
             survivors.Add(path.End);
             nextFlights.Add(flight with { Current = path.End, CompletedTicks = flight.CompletedTicks + 1 });
         }
+        var result = TickOutcome.Evaluate(ready.Battle, batch.Tick, draft, events, clock);
         var snapshot = new BattleSnapshot(ready.Battle.BattleId, batch.Tick, draft.ToImmutableArray())
         {
+            Result = result,
             Events = events.ToImmutableArray(),
             Rockets = survivors.ToImmutable(),
             RocketPaths = paths.MoveToImmutable()
@@ -137,7 +140,7 @@ internal sealed class MotionStep(BattleReady ready, MotionCommands commands, Shi
             events.Add(ForOrder(order, BattleEventKind.OrderRejected, command.RejectionReason));
             return;
         }
-        var rocket = weapon.Pending ?? throw new System.InvalidOperationException("Fire succeeded without a rocket.");
+        var rocket = weapon.Pending ?? throw new InvalidOperationException("Fire succeeded without a rocket.");
         launches.Add(new RocketFlight(rocket));
         events.Add(ForOrder(order, BattleEventKind.ShipFired));
     }
