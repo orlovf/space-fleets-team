@@ -27,27 +27,40 @@ internal sealed class MotionStep(BattleReady ready, MotionCommands commands, Shi
             Apply(order, offset + order.ShipId.Number - 1);
         }
 
+        var ships = new ShipPath[draft.Length];
         for (var index = 0; index < draft.Length; index++)
         {
             var ship = draft[index];
-            if (ship.IsActive && ship.Speed != 0)
-                Move(index, ship);
+            var until = ship.IsActive && ship.Speed != 0 ? Move(index, ship) : 1;
+            ships[index] = new ShipPath(ship, draft[index], until);
         }
-        var paths = ImmutableArray.CreateBuilder<RocketPath>(flights.Length + launches.Count);
-        var nextFlights = ImmutableArray.CreateBuilder<RocketFlight>();
-        var survivors = ImmutableArray.CreateBuilder<RocketSnapshot>();
-        foreach (var flight in flights)
-            AdvanceFlight(flight);
-        foreach (var flight in launches)
-            AdvanceFlight(flight);
+        var active = flights.AddRange(launches);
+        var paths = ImmutableArray.CreateBuilder<RocketPath>(active.Length);
+        foreach (var flight in active)
+            paths.Add(flight.Advance(ready.Settings, BattleState.TickSeconds));
         events.Add(new BattleEvent(BattleEventKind.ObjectsMoved));
 
-        void AdvanceFlight(RocketFlight flight)
+        var losses = CollisionResolver.Resolve(ships, paths);
+        events.AddRange(losses.Events);
+        for (var index = 0; index < ships.Length; index++)
         {
-            var path = flight.Advance(ready.Settings, BattleState.TickSeconds);
-            paths.Add(path);
+            if (losses.Ships.TryGetValue(ships[index].Start.Id, out var time))
+                draft[index] = Destroy(ships[index], time);
+        }
+
+        var nextFlights = ImmutableArray.CreateBuilder<RocketFlight>();
+        var survivors = ImmutableArray.CreateBuilder<RocketSnapshot>();
+        for (var index = 0; index < active.Length; index++)
+        {
+            var flight = active[index];
+            var path = paths[index];
+            if (losses.Rockets.TryGetValue(path.Start.Id, out var time))
+            {
+                paths[index] = UntilImpact(path, time);
+                continue;
+            }
             if (path.Exited)
-                return;
+                continue;
             survivors.Add(path.End);
             nextFlights.Add(flight with { Current = path.End, CompletedTicks = flight.CompletedTicks + 1 });
         }
@@ -58,6 +71,29 @@ internal sealed class MotionStep(BattleReady ready, MotionCommands commands, Shi
             RocketPaths = paths.MoveToImmutable()
         };
         return (snapshot, nextFlights.ToImmutable());
+    }
+
+    private static ShipSnapshot Destroy(ShipPath path, double time)
+    {
+        var fraction = time >= path.EndFraction ? 1 : time / path.EndFraction;
+        return path.End with
+        {
+            X = double.Lerp(path.Start.X, path.End.X, fraction),
+            Y = double.Lerp(path.Start.Y, path.End.Y, fraction),
+            Speed = 0,
+            IsActive = false
+        };
+    }
+
+    private static RocketPath UntilImpact(RocketPath path, double time)
+    {
+        var fraction = time >= path.EndFraction ? 1 : time / path.EndFraction;
+        var end = path.End with
+        {
+            X = double.Lerp(path.Start.X, path.End.X, fraction),
+            Y = double.Lerp(path.Start.Y, path.End.Y, fraction)
+        };
+        return new RocketPath(path.Start, end, time, Exited: false);
     }
 
     private void Apply(ShipOrder order, int index)
@@ -106,15 +142,16 @@ internal sealed class MotionStep(BattleReady ready, MotionCommands commands, Shi
         events.Add(ForOrder(order, BattleEventKind.ShipFired));
     }
 
-    private void Move(int index, ShipSnapshot ship)
+    private double Move(int index, ShipSnapshot ship)
     {
         var target = new ShipMotionAdapter(ship);
         var command = commands.Move(target, ready.Settings);
         if (command.Execute())
         {
             draft[index] = target.Snapshot();
+            return target.EndFraction;
         }
-        else if (starts.TryGetValue(index, out var start))
+        if (starts.TryGetValue(index, out var start))
         {
             // Starting the drive and its first displacement form one action. Keep the prior turn.
             draft[index] = start.Before;
@@ -129,6 +166,7 @@ internal sealed class MotionStep(BattleReady ready, MotionCommands commands, Shi
             events.Add(new BattleEvent(BattleEventKind.MovementRejected, ship.Id, ship.PlayerId,
                 Reason: command.RejectionReason));
         }
+        return 1;
     }
 
     private static BattleEvent ForOrder(ShipOrder order, BattleEventKind kind, OrderRejectionReason? reason = null) =>
