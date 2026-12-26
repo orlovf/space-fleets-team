@@ -3,10 +3,20 @@ using System.Collections.Immutable;
 
 namespace SpaceFleets.Contracts;
 
-public enum BattleEventKind { OrderRejected, ShipTurned, MovementStarted, MovementRejected, ObjectsMoved, ShipFired }
+public enum BattleEventKind
+{
+    OrderRejected, ShipTurned, MovementStarted, MovementRejected, ObjectsMoved, ShipFired, ObjectsDestroyed
+}
+
+public enum DestructionCause { RocketImpact }
 
 public sealed record BattleEvent(BattleEventKind Kind, ShipId? ShipId = null, PlayerId? PlayerId = null,
-    Guid? OrderId = null, OrderRejectionReason? Reason = null);
+    Guid? OrderId = null, OrderRejectionReason? Reason = null)
+{
+    public RocketId? RocketId { get; init; }
+    public double? ContactFraction { get; init; }
+    public DestructionCause? Cause { get; init; }
+}
 
 public sealed record BattleSnapshot(BattleId BattleId, int Tick, ImmutableArray<ShipSnapshot> Ships)
 {

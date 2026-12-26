@@ -3,8 +3,9 @@ using SpaceFleets.Contracts;
 namespace SpaceFleets.BattleEngine;
 
 // Writes never reach the working array or a published snapshot directly.
-internal sealed class ShipMotionAdapter(ShipSnapshot ship) : IRotatable, IDrive, IMovable
+internal sealed class ShipMotionAdapter(ShipSnapshot ship) : IRotatable, IDrive, IMovable, IPathRecorder
 {
+    public double EndFraction { get; set; } = 1;
     public double HeadingDegrees { get; set; } = ship.HeadingDegrees;
     public double Speed { get; set; } = ship.Speed;
     public double X { get; set; } = ship.X;

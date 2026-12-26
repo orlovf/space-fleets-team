@@ -22,7 +22,8 @@ public sealed class MotionTests
     {
         var battle = new BattleFlow().CreateBattle(limited: false);
         var contactX = 150 + 400 / Math.Sqrt(2);
-        var options = new BattleSetupOptions(Width: contactX + margin);
+        // Keep the diagonal clear. With three rows the second enemy intercepts the rocket.
+        var options = new BattleSetupOptions(Width: contactX + margin, ShipsPerFleet: 1);
         var world = BattleWorld.Create(battle, options);
         var state = new BattleState(BattleReadyMapper.FromWorld(world));
         var shooter = world.Ships[0];
