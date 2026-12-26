@@ -27,6 +27,7 @@
 - [Управляемый шаг, повтор и откат движения](../docs/ai/CONTRACTS.md#f04-motion)
 - [Выстрел, траектория ракеты и выход за поле](../docs/ai/CONTRACTS.md#f04-fire)
 - [Контакты по траекториям и одновременные потери](../docs/ai/CONTRACTS.md#f04-collisions)
+- [Исход тика, финальный снимок и однократная публикация](../docs/ai/CONTRACTS.md#f04-outcome)
 - [Журнал промптов](../docs/ai/PROMPTS.md)
 - [Правила рабочего процесса](../docs/ai/rules/workflow.md)
 - [Критерии готовности](../docs/ai/rules/definition-of-done.md)
