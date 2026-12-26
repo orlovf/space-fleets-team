@@ -29,6 +29,7 @@
 - [Контакты по траекториям и одновременные потери](../docs/ai/CONTRACTS.md#f04-collisions)
 - [Исход тика, финальный снимок и однократная публикация](../docs/ai/CONTRACTS.md#f04-outcome)
 - [Передача сессии, сценарные боты и фабрики команд боя](../docs/ai/CONTRACTS.md#f04-session)
+- [Завершение сессии, фиксация результата и освобождение участия](../docs/ai/CONTRACTS.md#f04-lifecycle)
 - [Журнал промптов](../docs/ai/PROMPTS.md)
 - [Правила рабочего процесса](../docs/ai/rules/workflow.md)
 - [Критерии готовности](../docs/ai/rules/definition-of-done.md)
