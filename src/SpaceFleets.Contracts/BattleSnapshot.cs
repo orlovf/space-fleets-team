@@ -5,8 +5,11 @@ namespace SpaceFleets.Contracts;
 
 public enum BattleEventKind
 {
-    OrderRejected, ShipTurned, MovementStarted, MovementRejected, ObjectsMoved, ShipFired, ObjectsDestroyed
+    OrderRejected, ShipTurned, MovementStarted, MovementRejected, ObjectsMoved, ShipFired, ObjectsDestroyed,
+    BattleContinues, WinnerDetermined, Draw, BattleEnded
 }
+
+public enum BattleStatus { Active, Finished }
 
 public enum DestructionCause { RocketImpact }
 
@@ -16,10 +19,14 @@ public sealed record BattleEvent(BattleEventKind Kind, ShipId? ShipId = null, Pl
     public RocketId? RocketId { get; init; }
     public double? ContactFraction { get; init; }
     public DestructionCause? Cause { get; init; }
+    public FleetId? WinnerFleetId { get; init; }
+    public BattleResultReason? ResultReason { get; init; }
 }
 
 public sealed record BattleSnapshot(BattleId BattleId, int Tick, ImmutableArray<ShipSnapshot> Ships)
 {
+    public BattleResult? Result { get; init; }
+    public BattleStatus Status => Result is null ? BattleStatus.Active : BattleStatus.Finished;
     public ImmutableArray<BattleEvent> Events { get; init; } = [];
     public ImmutableArray<RocketSnapshot> Rockets { get; init; } = [];
     public ImmutableArray<RocketPath> RocketPaths { get; init; } = [];
@@ -28,6 +35,7 @@ public sealed record BattleSnapshot(BattleId BattleId, int Tick, ImmutableArray<
         other is not null &&
         BattleId == other.BattleId &&
         Tick == other.Tick &&
+        Result == other.Result &&
         Ships.ContentEquals(other.Ships) &&
         Rockets.ContentEquals(other.Rockets) &&
         RocketPaths.ContentEquals(other.RocketPaths) &&
@@ -35,5 +43,5 @@ public sealed record BattleSnapshot(BattleId BattleId, int Tick, ImmutableArray<
 
     public override int GetHashCode() =>
         HashCode.Combine(BattleId, Tick, Ships.GetContentHashCode(), Events.GetContentHashCode(),
-            Rockets.GetContentHashCode(), RocketPaths.GetContentHashCode());
+            Rockets.GetContentHashCode(), RocketPaths.GetContentHashCode(), Result);
 }
