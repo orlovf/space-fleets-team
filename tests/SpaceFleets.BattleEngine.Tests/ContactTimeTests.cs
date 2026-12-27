@@ -36,6 +36,68 @@ public sealed class ContactTimeTests
         Assert.Null(ContactTime.First(Rocket(), Ship(x, y)));
 
     [Fact]
+    public void TangencyJustOutsideEitherEndpointIsAMiss()
+    {
+        var gap = Math.ScaleB(1d, -25);
+        Assert.Null(ContactTime.First(Rocket(), Ship(-gap, 3)));
+        Assert.Null(ContactTime.First(Rocket(), Ship(Math.BitIncrement(20), 3)));
+        Assert.Equal(gap / 20, ContactTime.First(Rocket(), Ship(gap, 3))!.Value, 15);
+        Assert.Equal(1 - gap / 20, ContactTime.First(Rocket(), Ship(20 - gap, 3))!.Value, 15);
+    }
+
+    [Fact]
+    public void ReversingAnAxisAlignedPathKeepsTheNearestOutsideTangentAMiss()
+    {
+        var left = Rocket().Start with { X = 5, Y = 100 };
+        var right = left with { X = 30 };
+        var outside = Ship(Math.BitDecrement(5), 103);
+        Assert.Null(ContactTime.First(new RocketPath(left, right, 1, false), outside));
+        Assert.Null(ContactTime.First(new RocketPath(right, left, 1, false), outside));
+        Assert.Null(ContactTime.First(Rocket(y: 25, x: 0), Ship(3, -1e-16)));
+    }
+
+    [Fact]
+    public void InitialOverlapWinsEvenWhenAlmostTangentBodiesAreSeparating()
+    {
+        var target = Ship(-2.400000089406957, 1.7999998807907105);
+        Assert.Equal(0, ContactTime.First(Rocket(12, 16), target));
+    }
+
+    [Fact]
+    public void EndingInsideTheCircleBeforeClosestApproachIsACrossing()
+    {
+        var target = Ship(-14.400000089406957, -14.200000119209289);
+        var time = ContactTime.First(Rocket(-12, -16), target);
+        // The end is inside by ~2.5e-14 in squared distance. Entry precedes
+        // the end by more than one simultaneous-loss window.
+        Assert.InRange(time!.Value, 1 - 5e-9, 1 - 2e-9);
+    }
+
+    [Fact]
+    public void DiagonalTangentUsesTheProjectionAtBothEnds()
+    {
+        var path = Rocket(12, 16);
+        ShipPath At(double t) => Ship(12 * t - 2.4, 16 * t + 1.8);
+        var offset = Math.ScaleB(1d, -28);
+        Assert.Null(ContactTime.First(path, At(-offset)));
+        Assert.Equal(0, ContactTime.First(path, At(0))!.Value, 14);
+        Assert.Equal(offset, ContactTime.First(path, At(offset))!.Value, 14);
+        Assert.Equal(1 - offset, ContactTime.First(path, At(1 - offset))!.Value, 14);
+        Assert.Equal(1, ContactTime.First(path, At(1))!.Value, 14);
+        Assert.Null(ContactTime.First(path, At(1 + offset)));
+    }
+
+    [Fact]
+    public void OneRepresentableStepAcrossAnAxisAlignedTangentSeparatesHitAndMiss()
+    {
+        Assert.Null(ContactTime.First(Rocket(), Ship(10, Math.BitIncrement(3))));
+        Assert.Equal(0.5, ContactTime.First(Rocket(), Ship(10, 3)));
+        Assert.True(ContactTime.First(Rocket(), Ship(10, Math.BitDecrement(3))) < 0.5);
+        Assert.Equal(0.5, ContactTime.First(Rocket(0, 20), Ship(3, 10)));
+        Assert.Null(ContactTime.First(Rocket(0, 20), Ship(Math.BitIncrement(3), 10)));
+    }
+
+    [Fact]
     public void DiagonalTangencyIsDistinctFromANearMiss()
     {
         var path = Rocket(12, 16);
@@ -65,6 +127,8 @@ public sealed class ContactTimeTests
         var (sin, cos) = double.SinCosPi(1d / 180);
         var target = Ship(850 + 3 * cos, 550 + 3 * sin);
         Assert.Equal(1, ContactTime.First(path, target)!.Value, 12);
+        var reversed = new RocketPath(path.End, path.Start, 1, false);
+        Assert.Equal(0, ContactTime.First(reversed, target));
     }
 
     [Theory]

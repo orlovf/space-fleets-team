@@ -11,6 +11,46 @@ namespace SpaceFleets.Integration.Tests;
 public sealed class CollisionTests
 {
     [Theory]
+    [InlineData(-1d / (1 << 23))]
+    [InlineData(0)]
+    [InlineData(1d / (1L << 40))]
+    [InlineData(1d / (1 << 25))]
+    [InlineData(1d / (1 << 23))]
+    [InlineData(1d / (1 << 21))]
+    public void LastStepGrazingRequiresTheClosestPointToBeInRange(double gap)
+    {
+        var flow = new BattleFlow();
+        var options = new BattleSetupOptions(Width: 7519 + gap, Height: 18, ShipsPerFleet: 2,
+            ShipRadius: 1, InitialSpeed: 30);
+        var world = BattleWorld.Create(flow.CreateBattle(limited: false), options);
+        var state = new BattleState(BattleReadyMapper.FromWorld(world), timeProvider: flow);
+        var ship = world.Ships[0];
+        for (var tick = 1; tick < 1200; tick++)
+        {
+            if (tick <= 2)
+            {
+                state.Orders.OpenTick(tick);
+                var order = new ShipOrder(world.BattleId, ship.PlayerId, ship.Id.FleetId, ship.Id,
+                    Guid.NewGuid(), tick, new Turn(tick == 1 ? 90 : -90));
+                Assert.Equal(OrderStatus.Accepted, state.Orders.Bind(ship.PlayerId).Submit(order).Status);
+            }
+            Assert.Null(state.Advance(tick).Result);
+        }
+
+        state.Orders.OpenTick(1200);
+        Assert.Equal(OrderStatus.Accepted, SubmitFire(state, 0, 1200).Status);
+        var last = state.Advance(1200);
+        // Both targets are exactly three units off the line. Relative travel is 25 + 3.
+        AssertTerminal(state, last, gap > 0 ? BattleResultReason.TickLimit : BattleResultReason.Elimination,
+            gap > 0 ? null : ship.Id.FleetId);
+        Assert.All(last.Ships.Skip(2), target => Assert.Equal(gap > 0, target.IsActive));
+        var losses = last.Events.Where(e => e.Kind == BattleEventKind.ObjectsDestroyed).ToArray();
+        Assert.Equal(gap > 0 ? 0 : 3, losses.Length);
+        // The launch position after 1198 horizontal steps can differ by one coordinate ULP.
+        Assert.All(losses, e => Assert.Equal(1 + gap / 28, e.ContactFraction!.Value, 12));
+    }
+
+    [Theory]
     [InlineData(200)]
     [InlineData(2e15)]
     public void VerticalMissIsIndependentOfFieldHeight(double height)
