@@ -324,6 +324,37 @@ public sealed class MotionStepTests
     }
 
     [Fact]
+    public void SpeedChangeStartsANewRunAndWallTimeIsLocalToTheLastStep()
+    {
+        var target = new ShipMotionAdapter(Ready(10).Ships[0]) { X = 100, Y = 100 };
+        var move = new MoveCommand(target, 106 + target.Radius, 300, BattleState.TickSeconds);
+        Assert.True(move.Execute());
+        Assert.Equal(101, target.X);
+        target.Speed = 20;
+        Assert.True(move.Execute());
+        Assert.Equal(103, target.X);
+        Assert.True(move.Execute());
+        Assert.Equal(105, target.X);
+        Assert.True(move.Execute());
+        Assert.Equal(106, target.X);
+        Assert.Equal(0.5, target.EndFraction);
+        Assert.Equal(0, target.Speed);
+    }
+
+    [Fact]
+    public void FiniteStepsReachTheWallEvenWhenTheirTotalDistanceOverflows()
+    {
+        var target = new ShipMotionAdapter(Ready(double.MaxValue).Ships[0]);
+        var move = new MoveCommand(target, double.MaxValue, 600, 0.6);
+        Assert.True(move.Execute());
+        Assert.True(move.Execute());
+        Assert.Equal(double.MaxValue, target.X);
+        Assert.Equal(240, target.Y);
+        Assert.Equal(2d / 3, target.EndFraction, 12);
+        Assert.Equal(0, target.Speed);
+    }
+
+    [Fact]
     public void CommandsValidateTheirOwnPreconditions()
     {
         var target = new ShipMotionAdapter(Ready(1).Ships[0]);
