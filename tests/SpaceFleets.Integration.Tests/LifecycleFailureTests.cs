@@ -99,12 +99,16 @@ public sealed class LifecycleFailureTests
         Assert.Equal(0, first.Polls);
         var before = host.Advance(id, 1);
         Assert.Equal(OrderRejectionReason.InvalidTurn, before.Events[0].Reason);
+        var receipts = Assert.IsType<PlayerReceipts>(host.GetReceipts(id, 1, first.Context.PlayerId));
+        Assert.Equal(OrderRejectionReason.InvalidTurn, Assert.Single(receipts.Receipts).Reason);
         Assert.Same(before, host.Advance(id, 1));
         Assert.Null(host.GetCompletion(id));
         flow.AssertBusy(battle);
         Assert.Same(failure, Assert.Throws<ApplicationException>(() => host.Advance(id, 2)));
         var completed = Assert.IsType<BattleCompletion>(host.GetCompletion(id));
         Assert.Equal(BattleEndReason.SimulationFailed, completed.Termination.Reason);
+        Assert.Same(receipts, host.GetReceipts(id, 1, first.Context.PlayerId));
+        Assert.Null(host.GetReceipts(id, 2, first.Context.PlayerId));
         Assert.Equal(1, completed.LastTick);
         Assert.Same(failure, completed.Failure);
         Assert.Same(cleanup, Assert.Single(completed.CleanupError!.InnerExceptions));
@@ -145,6 +149,7 @@ public sealed class LifecycleFailureTests
             var record = Assert.IsType<BattleCompletion>(host.GetCompletion(id));
             saved = Assert.IsType<BattleResult>(record.Result);
             Assert.Same(record.Snapshot, host.GetSnapshot(id));
+            Assert.Equal(pilot.Context.PlayerId, host.GetReceipts(id, 1, pilot.Context.PlayerId)!.Sender);
             Assert.Same(record.Termination, host.GetDelivery(id)!.Termination);
             Assert.Equal(0, host.GetDelivery(id)!.Attempts);
             Assert.Equal("Busy", Assert.Throws<InvalidOperationException>(() => host.Advance(id, 1)).Message);
@@ -161,6 +166,8 @@ public sealed class LifecycleFailureTests
         {
             order.Add("observe");
             Assert.Same(saved, snapshot.Result);
+            Assert.Equal(OrderStatus.Accepted,
+                Assert.Single(host.GetReceipts(id, snapshot.Tick, first.Context.PlayerId)!.Receipts).Status);
             Assert.Equal("Busy", Assert.Throws<InvalidOperationException>(() => host.Advance(id, 2)).Message);
             throw observerError;
         });
