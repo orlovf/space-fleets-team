@@ -9,8 +9,8 @@ public sealed class BattleRulesTests
     [Fact]
     public void CatalogRejectsUnimplementedRulesEvenWithTheBaseKey()
     {
-        var basic = Assert.Single(BattleRules.Profiles);
-        Assert.Equal(MotionCommands.BasicProfile, basic);
+        var basic = MotionCommands.BasicProfile;
+        Assert.Contains(basic, BattleRules.Profiles);
         var extension = new RuleDefinition("fuel", 1, [new RuleParameter("capacity", "100", "units")]);
         foreach (var profile in new[]
         {

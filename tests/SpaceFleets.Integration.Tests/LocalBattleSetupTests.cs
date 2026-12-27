@@ -14,9 +14,13 @@ public sealed class LocalBattleSetupTests
     public void CatalogAndFactoryRequireTheExactPlayableProfile()
     {
         var catalog = LocalBattleSetup.Profiles;
-        var basic = Assert.Single(BattleRules.Profiles);
+        var basic = LocalBattleSetup.Basic;
+        var fuel = LocalBattleSetup.Fuel;
+        Assert.Contains(basic, BattleRules.Profiles);
+        Assert.Contains(fuel, BattleRules.Profiles);
         Assert.Equal(BattleFlow.Free, basic);
-        Assert.Equal(basic, LocalBattleSetup.Basic);
+        Assert.Equal(new RuleProfileKey("extended-fuel", 1), fuel.Key);
+        Assert.Equal(fuel, catalog.SelectCommonProfile([basic.Key, fuel.Key], [fuel.Key]));
         var key = basic.Key;
         Assert.Equal(BattleFlow.Free, catalog.SelectCommonProfile([key], [key]));
         Assert.False(catalog.AreAcceptedProfilesValid([key, BattleFlow.Limited.Key]));
@@ -28,6 +32,8 @@ public sealed class LocalBattleSetupTests
         var fuelWithBasicKey = BattleFlow.Limited with { Key = key };
         var unknownVersion = BattleFlow.Free with { Key = key with { Version = 3 } };
         Assert.Throws<NotSupportedException>(() => factory.Create(battle with { SelectedProfile = fuelWithBasicKey }));
+        var forged = BattleFlow.Limited with { Key = fuel.Key };
+        Assert.Throws<NotSupportedException>(() => factory.Create(battle with { SelectedProfile = forged }));
         Assert.Throws<NotSupportedException>(() => factory.Create(battle with { SelectedProfile = unknownVersion }));
         using var valid = factory.Create(battle with { SelectedProfile = BattleFlow.Free });
         Assert.Equal(BattleFlow.Free, valid.Resolve(WorldSetup.World).Battle.SelectedProfile);
