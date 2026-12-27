@@ -25,6 +25,7 @@ public sealed class BattleHost
     private readonly Dictionary<BattleId, LocalBattle> active = new();
     private readonly Dictionary<BattleId, BattleCompletion> completed = new();
     private readonly Dictionary<BattleId, Exception> observerErrors = new();
+    private readonly Dictionary<(BattleId, PlayerId), (int Tick, PlayerReceipts Batch)> lastReceipts = new();
     private bool busy;
 
     public BattleHost(BattleInitializer initializer, BattleScopeFactory factory,
@@ -45,6 +46,10 @@ public sealed class BattleHost
     public Exception? GetObserverError(BattleId id) => observerErrors.GetValueOrDefault(id);
     public BattleSnapshot? GetSnapshot(BattleId id) =>
         active.TryGetValue(id, out var game) ? game.CurrentSnapshot : GetCompletion(id)?.Snapshot;
+
+    // Host-only diagnostics for the latest committed step, including after session cleanup.
+    public PlayerReceipts? GetReceipts(BattleId id, int tick, PlayerId sender) =>
+        lastReceipts.TryGetValue((id, sender), out var entry) && entry.Tick == tick ? entry.Batch : null;
 
     public bool PrepareAndStart(BattleId id)
     {
@@ -103,6 +108,10 @@ public sealed class BattleHost
                 Finish(id, BattleEndReason.SimulationFailed, game, error);
                 throw;
             }
+
+            // Use the binding, never the untrusted IDs or target tick of a rejected order.
+            foreach (var batch in game.LastReceipts)
+                lastReceipts[(id, batch.Sender)] = (snapshot.Tick, batch);
 
             if (snapshot.Result is { } result)
             {
