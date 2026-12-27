@@ -16,6 +16,16 @@ public sealed record RuleProfile(RuleProfileKey Key, int FleetCount, int MaxTick
     public override int GetHashCode() =>
         HashCode.Combine(Key, FleetCount, MaxTicks, Rules.GetContentHashCode());
 
+    // For complete profiles only. Consent ignores ordering, never parameter text or units.
+    public RuleProfile Canonicalize() => this with
+    {
+        Rules = Rules.OrderBy(rule => rule.RuleId, StringComparer.Ordinal)
+            .Select(rule => rule with
+            {
+                Parameters = rule.Parameters.OrderBy(parameter => parameter.Name, StringComparer.Ordinal).ToImmutableArray()
+            }).ToImmutableArray()
+    };
+
     public static bool IsCompleteForV1(RuleProfile? profile) =>
         profile is not null &&
         !string.IsNullOrWhiteSpace(profile.Key.ProfileId) &&

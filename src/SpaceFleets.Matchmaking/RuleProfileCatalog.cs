@@ -31,16 +31,7 @@ public sealed class RuleProfileCatalog
             if (!RuleProfile.IsCompleteForV1(profile))
                 throw new ArgumentException("A registered profile is incomplete or violates the v1 limits.", nameof(profiles));
 
-            // The registry supplies complete rules. Rule and parameter ordering does not change consent.
-            var rules = profile.Rules
-                .Select(rule => rule with
-                {
-                    Parameters = rule.Parameters.OrderBy(parameter => parameter.Name, StringComparer.Ordinal).ToImmutableArray()
-                })
-                .OrderBy(rule => rule.RuleId, StringComparer.Ordinal)
-                .ToImmutableArray();
-            var normalized = profile with { Rules = rules };
-
+            var normalized = profile.Canonicalize();
             if (!configured.TryAdd(normalized.Key, normalized) && configured[normalized.Key] != normalized)
                 throw new ArgumentException("One profile key identifies conflicting configurations.", nameof(profiles));
         }

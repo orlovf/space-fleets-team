@@ -7,15 +7,40 @@ namespace SpaceFleets.BattleEngine;
 public sealed class BattleState
 {
     internal const double TickSeconds = 0.1;
-    private readonly MotionCommands commands;
+    private readonly BattleRules rules;
+    private readonly bool executable;
     private readonly TimeProvider clock;
     private readonly Action<BattleResult>? onCompleted;
     private ImmutableArray<RocketFlight> flights = [];
     private MotionRun[] runs;
     internal bool Advancing { get; private set; }
 
+    public static BattleState ForReplay(BattleReady ready, TimeProvider? timeProvider = null,
+        Action<BattleResult>? onCompleted = null)
+    {
+        ArgumentNullException.ThrowIfNull(ready);
+        ArgumentNullException.ThrowIfNull(ready.Battle);
+        var rules = BattleRules.Build(ready.Battle.SelectedProfile, new MotionCommands());
+        return FromRules(ready, rules, timeProvider, onCompleted);
+    }
+
+    public static BattleState FromRules(BattleReady ready, BattleRules rules, TimeProvider? timeProvider = null,
+        Action<BattleResult>? onCompleted = null)
+    {
+        ArgumentNullException.ThrowIfNull(rules);
+        var state = new BattleState(ready, rules, timeProvider, onCompleted);
+        state.RequireExecutable();
+        return state;
+    }
+
+    // Unbound command overrides are only sufficient for the base profile.
     public BattleState(BattleReady ready, MotionCommands? commands = null,
         TimeProvider? timeProvider = null, Action<BattleResult>? onCompleted = null)
+        : this(ready, BattleRules.Build(MotionCommands.BasicProfile, commands ?? new MotionCommands()),
+            timeProvider, onCompleted)
+    { }
+
+    private BattleState(BattleReady ready, BattleRules rules, TimeProvider? timeProvider, Action<BattleResult>? onCompleted)
     {
         ArgumentNullException.ThrowIfNull(ready);
         ArgumentNullException.ThrowIfNull(ready.Battle);
@@ -25,7 +50,8 @@ public sealed class BattleState
         ValidateRoster(ready);
 
         Ready = ready;
-        this.commands = commands ?? new MotionCommands();
+        this.rules = rules;
+        executable = rules.Matches(ready);
         clock = timeProvider ?? TimeProvider.System;
         this.onCompleted = onCompleted;
         InitialSnapshot = new BattleSnapshot(ready.Battle.BattleId, ready.InitialTick, ready.Ships);
@@ -42,6 +68,12 @@ public sealed class BattleState
     public BattleResult? Result => CurrentSnapshot.Result;
     public OrderInbox Orders { get; }
     internal ShipSnapshot[] Ships { get; private set; }
+
+    internal void RequireExecutable()
+    {
+        if (!executable)
+            throw new NotSupportedException($"Battle rules do not match the starting world for '{Ready.Battle.SelectedProfile.Key}'.");
+    }
 
     public BattleSnapshot Advance(int expectedTick)
     {
@@ -76,7 +108,7 @@ public sealed class BattleState
         {
             var draft = (ShipSnapshot[])Ships.Clone();
             var nextRuns = (MotionRun[])runs.Clone();
-            var (snapshot, nextFlights) = new MotionStep(Ready, commands, draft, nextRuns).Execute(batch, flights, clock);
+            var (snapshot, nextFlights) = new MotionStep(Ready, rules.Commands, draft, nextRuns).Execute(batch, flights, clock);
             if (snapshot.Result is not null)
                 Orders.Seal();
             Ships = draft;

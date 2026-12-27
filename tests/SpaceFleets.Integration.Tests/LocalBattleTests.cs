@@ -241,6 +241,26 @@ public sealed class LocalBattleTests
         Assert.All(flow.Bots, entry => Assert.Null(entry.Bot.Context));
     }
 
+    [Fact]
+    public void ForeignFactoriesAreRejectedBeforeOpeningOrders()
+    {
+        var flow = new BattleFlow();
+        var battle = Connect(flow);
+        var left = new Script((_, _) => []);
+        var right = new Script((_, _) => []);
+        var factory = LocalBattleSetup.CreateFactory(Bots(battle, () => left, () => right),
+            (scope, _) => scope.Override(LocalBattleSetup.Rules,
+                () => BattleRules.Build(BattleFlow.Free, new MotionCommands())));
+
+        Assert.Null(LocalBattle.PrepareAndStart(flow.Initializer, battle.BattleId, factory));
+        Assert.Equal(BattlePhase.PreparationFailed, flow.Initializer.GetPhase(battle.BattleId));
+        Assert.All(new[] { left, right }, bot =>
+        {
+            Assert.Empty(bot.Seen);
+            Assert.Equal(1, bot.Disposals);
+        });
+    }
+
     private sealed class UnsupportedBot : IBattleBot
     {
         public void Bind(BotContext context) { }
@@ -286,6 +306,38 @@ public sealed class LocalBattleTests
     }
 
     private sealed class Reject : ICommand { public bool Execute() => false; }
+
+    private sealed class FirstTickCommands : MotionCommands
+    {
+        private int moves;
+
+        public override ICommand Move(IMovable target, BattleWorldSettings field) =>
+            ++moves <= 2 ? base.Move(target, field) : new Reject();
+    }
+
+    [Fact]
+    public void ConfiguredCommandsKeepIndependentCountersAfterOtherBattleDisposes()
+    {
+        var flow = new BattleFlow();
+        flow.Initializer.SetupOptions = new BattleSetupOptions(ShipsPerFleet: 1, InitialSpeed: 10);
+        var first = Connect(flow);
+        var second = Connect(flow, 3);
+        var bots = Bots(first, () => new LocalTestBot(), () => new LocalTestBot());
+        var factory = LocalBattleSetup.CreateFactory(bots, (scope, _) =>
+            scope.Override(LocalBattleSetup.Commands, () => new FirstTickCommands()));
+
+        using var left = Start(flow, first, factory);
+        using var right = Start(flow, second, factory);
+        Assert.Equal(151, left.Advance(1).Ships[0].X);
+        left.Dispose();
+
+        var moved = right.Advance(1);
+        Assert.Equal(151, moved.Ships[0].X);
+        Assert.Equal(849, moved.Ships[1].X);
+        var blocked = right.Advance(2);
+        Assert.Equal(moved.Ships.AsSpan(), blocked.Ships.AsSpan());
+        Assert.Equal(2, blocked.Events.Count(e => e.Kind == BattleEventKind.MovementRejected));
+    }
 
     [Fact]
     public void InterleavedBattlesKeepTheirOwnCommandFactoriesAndRejectNestedSteps()
