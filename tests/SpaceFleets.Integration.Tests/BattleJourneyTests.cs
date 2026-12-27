@@ -68,7 +68,7 @@ public sealed class BattleJourneyTests
         ImmutableArray<BattleSnapshot> snapshots, BattleResult expected)
     {
         var results = new List<BattleResult>();
-        var replay = new BattleState(ready, timeProvider: new BattleFlow { Now = expected.CompletedAt },
+        var replay = BattleState.ForReplay(ready, timeProvider: new BattleFlow { Now = expected.CompletedAt },
             onCompleted: results.Add);
         Assert.Equal(snapshots[0], replay.InitialSnapshot);
         Assert.Equal(expected.FinalTick * 2, packets.Length);

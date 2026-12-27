@@ -10,7 +10,7 @@ namespace SpaceFleets.LocalHost;
 public static class LocalBattleSetup
 {
     public static RuleProfile Basic => MotionCommands.BasicProfile;
-    public static RuleProfileCatalog Profiles { get; } = RuleProfileCatalog.Create([Basic]);
+    public static RuleProfileCatalog Profiles { get; } = RuleProfileCatalog.Create(BattleRules.Profiles);
 
     public static readonly Key<Func<IRotatable, int, ICommand>> Turn = new("commands.turn");
     public static readonly Key<Func<IDrive, ICommand>> StartMove = new("commands.start");
@@ -18,12 +18,20 @@ public static class LocalBattleSetup
     public static readonly Key<Func<IMovable, BattleWorldSettings, ICommand>> Move = new("commands.move");
     public static readonly Key<MotionCommands> Commands = new("commands.motion");
 
+    public static readonly Key<BattleRules> Rules = new("battle.rules");
+
+    /// <summary>Registers defaults and invokes configure separately for each battle.</summary>
+    /// <remarks>
+    /// Create stateful command factories and their mutable dependencies inside each scope.
+    /// Overrides must never capture mutable state shared between battles. For example,
+    /// use scope.Override(Commands, () => new CustomCommands()).
+    /// </remarks>
     public static BattleScopeFactory CreateFactory(BotCatalog bots, Action<BattleScope, BattleCreated>? configure = null)
     {
         ArgumentNullException.ThrowIfNull(bots);
         return new BattleScopeFactory((scope, battle) =>
         {
-            if (battle.SelectedProfile != Basic)
+            if (!BattleRules.Supports(battle.SelectedProfile))
                 throw new NotSupportedException($"Unsupported battle profile '{battle.SelectedProfile.Key}'.");
 
             bots.Register(scope, battle);
@@ -36,6 +44,7 @@ public static class LocalBattleSetup
             // Resolve the final factories at initialization. Commands never need the scope during a tick.
             scope.Register(Commands, () => new ScopedCommands(scope.Resolve(Turn), scope.Resolve(StartMove),
                 scope.Resolve(Fire), scope.Resolve(Move)));
+            scope.Register(Rules, () => BattleRules.Build(battle.SelectedProfile, scope.Resolve(Commands)));
             configure?.Invoke(scope, battle);
         }, new Dictionary<(string, int), Action<BattleScope, RuleDefinition>>());
     }

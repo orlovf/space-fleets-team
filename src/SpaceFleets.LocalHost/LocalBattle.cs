@@ -16,7 +16,7 @@ public sealed class LocalBattle : IDisposable
         public bool Start(BattleSession session)
         {
             // BattleSession already validated the order, participants and shared gate.
-            if (session.World.Battle.SelectedProfile != LocalBattleSetup.Basic)
+            if (!BattleRules.Supports(session.World.Battle.SelectedProfile))
                 return false;
             foreach (var binding in session.Bindings)
             {
@@ -25,8 +25,10 @@ public sealed class LocalBattle : IDisposable
             }
 
             var ready = BattleReadyMapper.FromWorld(session.World);
-            var commands = session.Scope.Resolve(LocalBattleSetup.Commands);
-            Accepted = new LocalBattle(session, new BattleState(ready, commands, clock));
+            var rules = session.Scope.Resolve(LocalBattleSetup.Rules);
+            if (!ReferenceEquals(rules.Commands, session.Scope.Resolve(LocalBattleSetup.Commands)))
+                return false;
+            Accepted = new LocalBattle(session, BattleState.FromRules(ready, rules, clock));
             return true;
         }
     }

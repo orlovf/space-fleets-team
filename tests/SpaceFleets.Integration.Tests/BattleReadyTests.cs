@@ -1,3 +1,4 @@
+using System;
 using SpaceFleets.BattleEngine;
 using SpaceFleets.BattleInit;
 using SpaceFleets.Contracts;
@@ -20,6 +21,10 @@ public sealed class BattleReadyTests
         var profile = battle.SelectedProfile with { Key = new RuleProfileKey(name, version) };
         var world = BattleWorld.Create(battle with { SelectedProfile = profile }, new BattleSetupOptions(ShipsPerFleet: 1));
         var ready = BattleReadyMapper.FromWorld(world);
+        Assert.False(BattleRules.Supports(profile));
+        Assert.Throws<NotSupportedException>(() => BattleState.ForReplay(ready));
+        var empty = BattleRules.Build(BattleFlow.Free, new MotionCommands());
+        Assert.Throws<NotSupportedException>(() => BattleState.FromRules(ready, empty));
         var state = new BattleState(ready);
         var initial = state.InitialSnapshot;
         var ship = initial.Ships[0];

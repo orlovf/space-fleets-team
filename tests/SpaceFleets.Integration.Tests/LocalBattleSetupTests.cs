@@ -14,7 +14,10 @@ public sealed class LocalBattleSetupTests
     public void CatalogAndFactoryRequireTheExactPlayableProfile()
     {
         var catalog = LocalBattleSetup.Profiles;
-        var key = BattleFlow.Free.Key;
+        var basic = Assert.Single(BattleRules.Profiles);
+        Assert.Equal(BattleFlow.Free, basic);
+        Assert.Equal(basic, LocalBattleSetup.Basic);
+        var key = basic.Key;
         Assert.Equal(BattleFlow.Free, catalog.SelectCommonProfile([key], [key]));
         Assert.False(catalog.AreAcceptedProfilesValid([key, BattleFlow.Limited.Key]));
         Assert.Throws<ArgumentNullException>(() => LocalBattleSetup.CreateFactory(null!));
@@ -43,10 +46,13 @@ public sealed class LocalBattleSetupTests
         });
 
         using var ordinary = factory.Create(normal);
-        var commands = ordinary.Resolve(LocalBattleSetup.Commands);
+        var rules = ordinary.Resolve(LocalBattleSetup.Rules);
+        var commands = rules.Commands;
         using (var restricted = factory.Create(blocked))
         {
-            var other = restricted.Resolve(LocalBattleSetup.Commands);
+            var restrictedRules = restricted.Resolve(LocalBattleSetup.Rules);
+            Assert.NotSame(rules, restrictedRules);
+            var other = restrictedRules.Commands;
             Assert.NotSame(commands, other);
             Assert.NotSame(ordinary.Resolve(LocalBattleSetup.Fire), restricted.Resolve(LocalBattleSetup.Fire));
             var target = new Body();
@@ -66,6 +72,50 @@ public sealed class LocalBattleSetupTests
         var id = new RocketId(normal.BattleId, normal.Participants[0].PlayerId, Guid.NewGuid());
         Assert.True(commands.Fire(body, id).Execute());
         Assert.Equal(id, Assert.IsType<RocketSnapshot>(body.Launched).Id);
+    }
+
+    [Fact]
+    public void RulesAreBuiltOnceFromTheFinalOverrideLayer()
+    {
+        var battle = new BattleFlow().CreateBattle(limited: false);
+        var factory = LocalBattleSetup.CreateFactory(Bots(battle), (scope, _) =>
+            scope.Override(LocalBattleSetup.StartMove, () => throw new InvalidOperationException("Superseded")));
+        var builds = 0;
+        using var scope = factory.Create(battle, final => final.Override(LocalBattleSetup.StartMove, () =>
+        {
+            builds++;
+            return _ => new Reject();
+        }));
+
+        Assert.Equal(1, builds);
+        var rules = scope.Resolve(LocalBattleSetup.Rules);
+        Assert.Equal(battle.SelectedProfile, rules.Profile);
+        Assert.Same(rules, scope.Resolve(LocalBattleSetup.Rules));
+        Assert.Same(scope.Resolve(LocalBattleSetup.Commands), rules.Commands);
+        Assert.False(rules.Commands.StartMove(new Body()).Execute());
+        Assert.Equal(1, builds);
+    }
+
+    [Fact]
+    public void ConflictingRuleOverridesReleaseOwnedResourcesBeforeReturning()
+    {
+        var battle = new BattleFlow().CreateBattle(limited: false);
+        var resource = new Resource();
+        var factory = LocalBattleSetup.CreateFactory(Bots(battle), (scope, _) => scope.Own(resource));
+
+        var error = Assert.Throws<InvalidOperationException>(() => factory.Create(battle, scope =>
+        {
+            scope.Override(LocalBattleSetup.Rules, () => BattleRules.Build(battle.SelectedProfile, new MotionCommands()));
+            scope.Override(LocalBattleSetup.Rules, () => BattleRules.Build(battle.SelectedProfile, new MotionCommands()));
+        }));
+        Assert.Equal($"Conflicting overrides for '{LocalBattleSetup.Rules.Name}'.", error.Message);
+        Assert.Equal(1, resource.Disposals);
+    }
+
+    private sealed class Resource : IDisposable
+    {
+        public int Disposals { get; private set; }
+        public void Dispose() => Disposals++;
     }
 
     private static BotCatalog Bots(BattleCreated battle) => new(new Dictionary<BotRef, Func<IBattleBot>>

@@ -25,7 +25,8 @@ public sealed class BattleWorld
         ArgumentNullException.ThrowIfNull(battle);
         ArgumentNullException.ThrowIfNull(options);
         BattleInitializer.Validate(battle);
-        options.Validate();
+        var settings = options.ToSettings();
+        settings.Validate();
         var fuel = InitialFuel(battle.SelectedProfile);
         var ships = ImmutableArray.CreateBuilder<ShipSnapshot>(2 * options.ShipsPerFleet);
         AddFleet(battle.Participants[0], options.SideInset, 0);
@@ -36,7 +37,7 @@ public sealed class BattleWorld
         {
             for (var number = 1; number <= options.ShipsPerFleet; number++)
                 ships.Add(new ShipSnapshot(new ShipId(owner.FleetId, number), owner.PlayerId,
-                    x, options.Row(number), heading, options.InitialSpeed, options.ShipRadius, true, fuel));
+                    x, settings.Row(number), heading, options.InitialSpeed, options.ShipRadius, true, fuel));
         }
     }
 

@@ -36,9 +36,7 @@ public sealed class OrderInbox
 
         // Explicit submission and Advance without orders both pass through here.
         // A complete F-03 world can still be inspected at tick zero.
-        var profile = state.Ready.Battle.SelectedProfile;
-        if (profile != MotionCommands.BasicProfile)
-            throw new NotSupportedException($"Unsupported battle profile '{profile.Key}'.");
+        state.RequireExecutable();
 
         tick = targetTick;
         open = true;
