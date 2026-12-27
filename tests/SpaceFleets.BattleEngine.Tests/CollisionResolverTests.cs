@@ -86,6 +86,27 @@ public sealed class CollisionResolverTests
     }
 
     [Theory]
+    [InlineData(-27, 2)]
+    [InlineData(-25, 1)]
+    [InlineData(-23, 1)]
+    [InlineData(-21, 1)]
+    public void TangenciesNearStartUseActualTimesBeforeGrouping(int exponent, int count)
+    {
+        var gap = Math.ScaleB(1d, exponent);
+        var rocket = Rocket(100, 100);
+        var first = Target(1, 100, 103);
+        var next = Target(2, 100 + gap, 97);
+        var losses = CollisionResolver.Resolve([first, next], [rocket]);
+        var reversed = CollisionResolver.Resolve([next, first], [rocket]);
+        Assert.Equal(losses.Events, reversed.Events);
+        Assert.Equal(count, losses.Ships.Count);
+        Assert.Equal(0, losses.Ships[first.Start.Id]);
+        Assert.Equal(0, Assert.Single(losses.Rockets).Value);
+        Assert.Equal(count + 1, losses.Events.Count);
+        Assert.Equal(gap / 25, ContactTime.First(rocket, next)!.Value, 15);
+    }
+
+    [Theory]
     [InlineData(0.999, 2)]
     [InlineData(1, 2)]
     [InlineData(1.001, 1)]
