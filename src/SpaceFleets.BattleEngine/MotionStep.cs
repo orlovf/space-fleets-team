@@ -6,11 +6,10 @@ using SpaceFleets.Contracts;
 namespace SpaceFleets.BattleEngine;
 
 // All changes, including events, belong to the uncommitted tick.
-internal sealed class MotionStep(BattleReady ready, MotionCommands commands, ShipSnapshot[] draft, MotionRun[] runs)
+internal sealed class MotionStep(BattleReady ready, BattleRules rules, TickDraft tick)
 {
-    private readonly List<BattleEvent> events = new();
-    private readonly List<RocketFlight> launches = new();
-    private readonly Dictionary<int, (ShipSnapshot Before, int EventIndex)> starts = new();
+    private readonly ShipSnapshot[] draft = tick.Ships;
+    private readonly List<BattleEvent> events = tick.Events;
 
     internal (BattleSnapshot Snapshot, ImmutableArray<RocketFlight> Flights) Execute(
         TickOrders batch, ImmutableArray<RocketFlight> flights, TimeProvider clock)
@@ -35,7 +34,7 @@ internal sealed class MotionStep(BattleReady ready, MotionCommands commands, Shi
             var until = ship.IsActive && ship.Speed != 0 ? Move(index, ship) : 1;
             ships[index] = new ShipPath(ship, draft[index], until);
         }
-        var active = flights.AddRange(launches);
+        var active = flights.AddRange(tick.Launches);
         var paths = ImmutableArray.CreateBuilder<RocketPath>(active.Length);
         foreach (var flight in active)
             paths.Add(flight.Advance(ready.Settings, BattleState.TickSeconds));
@@ -108,16 +107,18 @@ internal sealed class MotionStep(BattleReady ready, MotionCommands commands, Shi
         switch (order.Action)
         {
             case Turn turn:
-                command = commands.Turn(target, turn.DeltaDegrees);
+                command = rules.Commands.Turn(target, turn.DeltaDegrees);
                 success = BattleEventKind.ShipTurned;
                 break;
             case Fire:
                 FireRocket(order, ship);
                 return;
-            default: // StartMove is the remaining action in the closed set.
-                command = commands.StartMove(target);
+            case StartMove:
+                command = rules.Commands.StartMove(target);
                 success = BattleEventKind.MovementStarted;
                 break;
+            default:
+                throw new InvalidOperationException("Unsupported action in a closed order batch.");
         }
 
         if (!command.Execute())
@@ -126,7 +127,7 @@ internal sealed class MotionStep(BattleReady ready, MotionCommands commands, Shi
             return;
         }
         if (success == BattleEventKind.MovementStarted)
-            starts.Add(index, (ship, events.Count));
+            tick.RememberStart(index);
         draft[index] = target.Snapshot();
         events.Add(ForOrder(order, success));
     }
@@ -134,42 +135,31 @@ internal sealed class MotionStep(BattleReady ready, MotionCommands commands, Shi
     private void FireRocket(ShipOrder order, ShipSnapshot ship)
     {
         var weapon = new ShipWeaponAdapter(ship);
-        var command = commands.Fire(weapon, new RocketId(order.BattleId, order.PlayerId, order.OrderId));
+        var id = new RocketId(order.BattleId, order.PlayerId, order.OrderId);
+        var command = rules.Fire(weapon, id);
         if (!command.Execute())
         {
             events.Add(ForOrder(order, BattleEventKind.OrderRejected, command.RejectionReason));
             return;
         }
         var rocket = weapon.Pending ?? throw new InvalidOperationException("Fire succeeded without a rocket.");
-        launches.Add(new RocketFlight(rocket));
+        if (rocket.Id != id)
+            throw new InvalidOperationException("Rocket identity does not match the fire order.");
+        tick.Launches.Add(new RocketFlight(rocket));
         events.Add(ForOrder(order, BattleEventKind.ShipFired));
     }
 
     private double Move(int index, ShipSnapshot ship)
     {
-        var target = new ShipMotionAdapter(ship) { Run = runs[index] };
-        var command = commands.Move(target, ready.Settings);
+        var target = new ShipMotionAdapter(ship) { Run = tick.Runs[index] };
+        var command = rules.Move(target, ready.Settings);
         if (command.Execute())
         {
             draft[index] = target.Snapshot();
-            runs[index] = target.Run;
+            tick.Runs[index] = target.Run;
             return target.EndFraction;
         }
-        if (starts.TryGetValue(index, out var start))
-        {
-            // Starting the drive and its first displacement form one action. Keep the prior turn.
-            draft[index] = start.Before;
-            events[start.EventIndex] = events[start.EventIndex] with
-            {
-                Kind = BattleEventKind.OrderRejected,
-                Reason = command.RejectionReason
-            };
-        }
-        else
-        {
-            events.Add(new BattleEvent(BattleEventKind.MovementRejected, ship.Id, ship.PlayerId,
-                Reason: command.RejectionReason));
-        }
+        tick.RejectMove(index, command.RejectionReason);
         return 1;
     }
 

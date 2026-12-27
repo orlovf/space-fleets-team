@@ -19,6 +19,47 @@ public sealed class FireTests
         return order;
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReplacementReceivesEachOrderIdentityAndCannotReuseThePreviousOne(bool reuse)
+    {
+        var ready = BattleStateTests.CreateReady();
+        var factory = new RocketFactory();
+        RocketId? previous = null;
+        ICommand Replace(FireContext context)
+        {
+            var id = reuse ? previous ?? context.Id : context.Id;
+            previous = context.Id;
+            return new FireCommand(context.Weapon, id, factory);
+        }
+
+        var rules = BattleRules.Build(ready.Battle.SelectedProfile, new MotionCommands(), [],
+            [new("alternate", 0, Replace, ReplacesBase: true)]);
+        var state = BattleState.FromRules(ready, rules);
+        state.Orders.OpenTick(1);
+        var first = Submit(state, new Fire());
+        var snapshot = state.Advance(1);
+        var firstId = new RocketId(first.BattleId, first.PlayerId, first.OrderId);
+        Assert.Equal(firstId, Assert.Single(snapshot.Rockets).Id);
+        state.Orders.OpenTick(2);
+        var second = Submit(state, new Fire());
+        var secondId = new RocketId(second.BattleId, second.PlayerId, second.OrderId);
+        Assert.NotEqual(firstId, secondId);
+        if (reuse)
+        {
+            Assert.Throws<InvalidOperationException>(() => state.Advance(2));
+            Assert.Same(snapshot, state.CurrentSnapshot);
+            Assert.Single(state.CurrentSnapshot.Rockets);
+            Assert.Equal(OrderStatus.Closed, state.Orders.Bind(second.PlayerId).Submit(second).Status);
+        }
+        else
+        {
+            Assert.Equal(new[] { firstId, secondId }, state.Advance(2).Rockets.Select(r => r.Id));
+        }
+        Assert.Equal(secondId, previous);
+    }
+
     [Fact]
     public void LaunchUsesNewHeadingAndPreMovementCenterOnlyOnce()
     {
