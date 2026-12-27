@@ -4,12 +4,23 @@ namespace SpaceFleets.BattleEngine;
 
 internal readonly record struct LinearPath(double X, double Y, double Fraction, bool TouchedBoundary)
 {
-    internal static LinearPath Trace(double x, double y, double heading, double distance,
-        double width, double height, double inset)
+    internal static LinearPath Trace(MotionRun run, double width, double height, double inset)
     {
+        var start = run.End;
         // SinCosPi keeps the perpendicular component exactly zero on the four axes.
-        var (sin, cos) = double.SinCosPi(heading / 180);
-        return Clip(x, y, distance * cos, distance * sin, width, height, inset, distance);
+        var (sin, cos) = double.SinCosPi(start.Heading / 180);
+        var step = start.Speed * start.Seconds;
+        var distance = start.Speed * (start.Seconds * (run.Steps + 1));
+        if (run.Steps == 0 || !double.IsFinite(distance))
+        {
+            // A single validated step can still be finite when the total distance overflows.
+            return Clip(start.X, start.Y, step * cos, step * sin, width, height, inset, step);
+        }
+        // Project from the origin, but measure wall contact within the current tick.
+        var endX = run.OriginX + distance * cos;
+        var endY = run.OriginY + distance * sin;
+        // A long run must not widen the wall tolerance for this step.
+        return Clip(start.X, start.Y, endX - start.X, endY - start.Y, width, height, inset, step);
     }
 
     internal static LinearPath Clip(double x, double y, double dx, double dy,
@@ -17,7 +28,7 @@ internal readonly record struct LinearPath(double X, double Y, double Fraction, 
     {
         var right = width - inset;
         var top = height - inset;
-        // Scale roundoff by the distance used to project the endpoint.
+        // The caller supplies the distance scale for the boundary check.
         var tolerance = projectionDistance * (8 * (Math.BitIncrement(1d) - 1d));
         var tx = ContactTime(x, dx, inset, right, tolerance);
         var ty = ContactTime(y, dy, inset, top, tolerance);

@@ -6,6 +6,7 @@ namespace SpaceFleets.BattleEngine;
 internal sealed class ShipMotionAdapter(ShipSnapshot ship) : IRotatable, IDrive, IMovable, IPathRecorder
 {
     public double EndFraction { get; set; } = 1;
+    public MotionRun Run { get; set; }
     public double HeadingDegrees { get; set; } = ship.HeadingDegrees;
     public double Speed { get; set; } = ship.Speed;
     public double X { get; set; } = ship.X;
