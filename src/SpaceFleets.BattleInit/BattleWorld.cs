@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Immutable;
-using System.Globalization;
 using System.Linq;
 using SpaceFleets.Contracts;
 
@@ -44,13 +43,6 @@ public sealed class BattleWorld
     private static int? InitialFuel(RuleProfile profile)
     {
         var rule = profile.Rules.SingleOrDefault(r => r.RuleId == "fuel");
-        if (rule is null)
-            return null;
-
-        var capacity = rule.Parameters.SingleOrDefault(p => p.Name == "capacity");
-        if (rule.Version != 1 || capacity is not { Unit: "units" } ||
-            !int.TryParse(capacity.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var units))
-            throw new ArgumentException("Expected fuel v1 with a nonnegative capacity in units.", nameof(profile));
-        return units;
+        return rule is null ? null : FuelSettings.ReadCapacity(rule);
     }
 }
