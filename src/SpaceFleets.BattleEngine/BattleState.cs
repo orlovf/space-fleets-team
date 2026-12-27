@@ -106,13 +106,12 @@ public sealed class BattleState
     {
         try
         {
-            var draft = (ShipSnapshot[])Ships.Clone();
-            var nextRuns = (MotionRun[])runs.Clone();
-            var (snapshot, nextFlights) = new MotionStep(Ready, rules.Commands, draft, nextRuns).Execute(batch, flights, clock);
+            var draft = new TickDraft(Ships, runs);
+            var (snapshot, nextFlights) = new MotionStep(Ready, rules, draft).Execute(batch, flights, clock);
             if (snapshot.Result is not null)
                 Orders.Seal();
-            Ships = draft;
-            runs = nextRuns;
+            Ships = draft.Ships;
+            runs = draft.Runs;
             flights = nextFlights;
             CurrentSnapshot = snapshot;
         }
