@@ -68,6 +68,8 @@ public sealed class CompositeCommand(params ICommand[] commands) : ICommand
 // A battle may supply its own factory and wrap the base commands in rule-specific sequences.
 public class MotionCommands
 {
+    public static RuleProfile BasicProfile { get; } = new(new RuleProfileKey("basic", 2), 2, 1200, []);
+
     private readonly RocketFactory rockets = new();
     public virtual ICommand Fire(IWeapon target, RocketId id) => new FireCommand(target, id, rockets);
     public virtual ICommand Turn(IRotatable target, int deltaDegrees) => new TurnCommand(target, deltaDegrees);

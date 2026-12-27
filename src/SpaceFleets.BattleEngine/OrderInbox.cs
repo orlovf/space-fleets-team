@@ -34,6 +34,12 @@ public sealed class OrderInbox
             targetTick > state.Ready.Battle.SelectedProfile.MaxTicks)
             throw new InvalidOperationException("Only the next tick of an active battle can be opened.");
 
+        // Explicit submission and Advance without orders both pass through here.
+        // A complete F-03 world can still be inspected at tick zero.
+        var profile = state.Ready.Battle.SelectedProfile;
+        if (profile != MotionCommands.BasicProfile)
+            throw new NotSupportedException($"Unsupported battle profile '{profile.Key}'.");
+
         tick = targetTick;
         open = true;
     }
