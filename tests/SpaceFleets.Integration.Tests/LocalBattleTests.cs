@@ -142,6 +142,65 @@ public sealed class LocalBattleTests
     }
 
     [Fact]
+    public void HostReceiptsStayWithTheBoundSenderAcrossReplayAndCleanup()
+    {
+        var flow = new BattleFlow();
+        flow.Initializer.SetupOptions = new BattleSetupOptions(Width: 345, ShipsPerFleet: 1);
+        var battle = Connect(flow);
+        var id = battle.BattleId;
+        var left = battle.Participants[0];
+        var right = battle.Participants[1];
+        var other = new BattleId(Guid.NewGuid());
+        var fire = new ShipOrder(id, right.PlayerId, right.FleetId, new ShipId(right.FleetId, 1),
+            Guid.NewGuid(), 2, new Fire());
+        var first = new Script((context, previous) =>
+        {
+            var own = Order(context, previous, new Fire());
+            return [own with { BattleId = other }, fire, own with { OrderId = Guid.Empty }];
+        });
+        var second = new Script((_, previous) => previous.Tick == 0 ? [] : [fire]);
+        var factory = LocalBattleSetup.CreateFactory(Bots(battle, () => first, () => second));
+        var host = new BattleHost(flow.Initializer, factory, flow.Matchmaking.Terminate, flow);
+        Assert.True(host.PrepareAndStart(id));
+        var one = host.Advance(id, 1);
+        Assert.Empty(one.Rockets);
+        Assert.DoesNotContain(one.Events, e => e.Kind == BattleEventKind.OrderRejected);
+        var before = Assert.IsType<PlayerReceipts>(host.GetReceipts(id, 1, left.PlayerId));
+        Assert.Equal(OrderRejectionReason.WrongPlayer, before.Receipts[1].Reason);
+        Assert.Empty(host.GetReceipts(id, 1, right.PlayerId)!.Receipts);
+        Assert.Same(one, host.Advance(id, 1));
+        Assert.Same(before, host.GetReceipts(id, 1, left.PlayerId));
+        var last = host.Advance(id, 2);
+        Assert.Equal(right.FleetId, last.Result!.WinnerFleetId);
+        Assert.DoesNotContain(last.Events, e => e.Kind == BattleEventKind.OrderRejected);
+        Assert.Equal(1, first.Disposals);
+        Assert.Equal(1, second.Disposals);
+        Assert.All(battle.Participants, p => Assert.Null(flow.Matchmaking.GetParticipation(p.PlayerId)));
+
+        var rejected = Assert.IsType<PlayerReceipts>(host.GetReceipts(id, 2, left.PlayerId));
+        Assert.Equal(left.PlayerId, rejected.Sender);
+        Assert.All(rejected.Receipts, r => Assert.Equal(OrderStatus.Rejected, r.Status));
+        Assert.Collection(rejected.Receipts,
+            r => Assert.Equal(OrderRejectionReason.WrongBattle, r.Reason),
+            r => Assert.Equal(OrderRejectionReason.WrongPlayer, r.Reason),
+            r => Assert.Equal(OrderRejectionReason.EmptyOrderId, r.Reason));
+        Assert.Equal(fire, rejected.Receipts[1].Order);
+        var accepted = Assert.IsType<PlayerReceipts>(host.GetReceipts(id, 2, right.PlayerId));
+        Assert.Equal(right.PlayerId, accepted.Sender);
+        Assert.Equal(new OrderReceipt(fire, OrderStatus.Accepted), Assert.Single(accepted.Receipts));
+        Assert.Null(host.GetReceipts(other, 2, left.PlayerId));
+        Assert.Null(host.GetReceipts(id, 2, default));
+        Assert.Null(host.GetReceipts(id, 1, left.PlayerId));
+        Assert.NotSame(before, rejected);
+        Assert.Same(last, host.Advance(id, 2));
+        host.DeliverPending();
+        Assert.Same(rejected, host.GetReceipts(id, 2, left.PlayerId));
+        Assert.Same(accepted, host.GetReceipts(id, 2, right.PlayerId));
+        Assert.Equal(2, first.Seen.Count);
+        Assert.Equal(2, second.Seen.Count);
+    }
+
+    [Fact]
     public void TerminalRepeatAndIdleBotDoNotPollOrMoveAgain()
     {
         var flow = new BattleFlow();

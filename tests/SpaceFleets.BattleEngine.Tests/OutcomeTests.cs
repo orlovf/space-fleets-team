@@ -141,7 +141,7 @@ public sealed class OutcomeTests
         Assert.False(result.Equals(null));
         Assert.NotEqual(result, result with { BattleId = default });
         Assert.NotEqual(result, result with { Participants = [b, a] });
-        Assert.NotEqual(result, result with { Profile = result.Profile with { Version = 2 } });
+        Assert.NotEqual(result, result with { Profile = result.Profile with { Version = result.Profile.Version + 1 } });
         Assert.NotEqual(result, result with { FinalTick = 2 });
         Assert.NotEqual(result, result with { Reason = BattleResultReason.TickLimit });
         Assert.NotEqual(result, result with { WinnerFleetId = a.FleetId });

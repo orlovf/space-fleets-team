@@ -9,7 +9,7 @@ namespace SpaceFleets.LocalHost;
 
 public static class LocalBattleSetup
 {
-    public static RuleProfile Basic { get; } = new(new RuleProfileKey("basic", 2), 2, 1200, []);
+    public static RuleProfile Basic => MotionCommands.BasicProfile;
     public static RuleProfileCatalog Profiles { get; } = RuleProfileCatalog.Create([Basic]);
 
     public static readonly Key<Func<IRotatable, int, ICommand>> Turn = new("commands.turn");

@@ -100,7 +100,7 @@ public sealed class BattleStateTests
         var second = Participant();
         var battle = new BattleCreated(new BattleId(Guid.NewGuid()), new GroupId(Guid.NewGuid()),
             DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch.AddSeconds(30), [first, second],
-            new RuleProfile(new RuleProfileKey("basic", 1), 2, 1200, []));
+            new RuleProfile(new RuleProfileKey("basic", 2), 2, 1200, []));
         return new BattleReady(battle, new BattleWorldSettings(640, 480, 1, Formation.Mirror, 80, 7.5, 15, 42),
             [new ShipSnapshot(new ShipId(first.FleetId, 1), first.PlayerId, 80, 240, 0, 7.5, 15, true, null),
              new ShipSnapshot(new ShipId(second.FleetId, 1), second.PlayerId, 560, 240, 180, 7.5, 15, true, null)]);

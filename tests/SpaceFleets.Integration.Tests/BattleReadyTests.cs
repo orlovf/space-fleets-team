@@ -8,6 +8,46 @@ namespace SpaceFleets.Integration.Tests;
 
 public sealed class BattleReadyTests
 {
+    [Theory]
+    [InlineData("basic", 1, true)]
+    [InlineData("basic", 2, true)]
+    [InlineData("basic", 1, false)]
+    [InlineData("basic", 3, false)]
+    [InlineData("unknown", 2, false)]
+    public void UnsupportedProfileAllowsInspectionButCannotStartOrReplay(string name, int version, bool fuel)
+    {
+        var battle = new BattleFlow().CreateBattle(limited: fuel);
+        var profile = battle.SelectedProfile with { Key = new RuleProfileKey(name, version) };
+        var world = BattleWorld.Create(battle with { SelectedProfile = profile }, new BattleSetupOptions(ShipsPerFleet: 1));
+        var ready = BattleReadyMapper.FromWorld(world);
+        var state = new BattleState(ready);
+        var initial = state.InitialSnapshot;
+        var ship = initial.Ships[0];
+        Assert.Equal(0, initial.Tick);
+        Assert.Equal(fuel ? 5 : (int?)null, ship.Fuel);
+        var sink = state.Orders.Bind(ship.PlayerId);
+        var start = new ShipOrder(battle.BattleId, ship.PlayerId, ship.Id.FleetId, ship.Id,
+            System.Guid.NewGuid(), 1, new StartMove());
+
+        Assert.Throws<System.NotSupportedException>(() => state.Orders.OpenTick(1));
+        Assert.Same(initial, state.CurrentSnapshot);
+        Assert.Equal(OrderStatus.Closed, sink.Submit(start).Status);
+        Assert.Throws<System.NotSupportedException>(() => state.Orders.OpenTick(1));
+        Assert.Throws<System.NotSupportedException>(() => state.Advance(1));
+        Assert.Same(initial, state.CurrentSnapshot);
+        Assert.Null(state.Result);
+    }
+
+    [Fact]
+    public void UnsupportedProfileCannotAdvanceImplicitlyWithExplicitCommands()
+    {
+        var battle = new BattleFlow().CreateBattle(limited: true);
+        var world = BattleWorld.Create(battle, new BattleSetupOptions(InitialSpeed: 10));
+        var state = new BattleState(BattleReadyMapper.FromWorld(world), new MotionCommands());
+        Assert.Throws<System.NotSupportedException>(() => state.Advance(1));
+        Assert.Same(state.InitialSnapshot, state.CurrentSnapshot);
+    }
+
     [Fact]
     public void MissingWorldIsRejected() =>
         Assert.Throws<System.ArgumentNullException>(() => BattleReadyMapper.FromWorld(null!));
