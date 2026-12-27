@@ -6,7 +6,7 @@ using SpaceFleets.Contracts;
 namespace SpaceFleets.BattleEngine;
 
 // All changes, including events, belong to the uncommitted tick.
-internal sealed class MotionStep(BattleReady ready, MotionCommands commands, ShipSnapshot[] draft)
+internal sealed class MotionStep(BattleReady ready, MotionCommands commands, ShipSnapshot[] draft, MotionRun[] runs)
 {
     private readonly List<BattleEvent> events = new();
     private readonly List<RocketFlight> launches = new();
@@ -147,11 +147,12 @@ internal sealed class MotionStep(BattleReady ready, MotionCommands commands, Shi
 
     private double Move(int index, ShipSnapshot ship)
     {
-        var target = new ShipMotionAdapter(ship);
+        var target = new ShipMotionAdapter(ship) { Run = runs[index] };
         var command = commands.Move(target, ready.Settings);
         if (command.Execute())
         {
             draft[index] = target.Snapshot();
+            runs[index] = target.Run;
             return target.EndFraction;
         }
         if (starts.TryGetValue(index, out var start))

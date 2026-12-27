@@ -11,6 +11,7 @@ public sealed class BattleState
     private readonly TimeProvider clock;
     private readonly Action<BattleResult>? onCompleted;
     private ImmutableArray<RocketFlight> flights = [];
+    private MotionRun[] runs;
     internal bool Advancing { get; private set; }
 
     public BattleState(BattleReady ready, MotionCommands? commands = null,
@@ -31,6 +32,7 @@ public sealed class BattleState
         CurrentSnapshot = InitialSnapshot;
         // All elements are immutable. Replacing a ship affects only this battle's working array.
         Ships = ready.Ships.AsSpan().ToArray();
+        runs = new MotionRun[Ships.Length];
         Orders = new OrderInbox(this);
     }
 
@@ -73,10 +75,12 @@ public sealed class BattleState
         try
         {
             var draft = (ShipSnapshot[])Ships.Clone();
-            var (snapshot, nextFlights) = new MotionStep(Ready, commands, draft).Execute(batch, flights, clock);
+            var nextRuns = (MotionRun[])runs.Clone();
+            var (snapshot, nextFlights) = new MotionStep(Ready, commands, draft, nextRuns).Execute(batch, flights, clock);
             if (snapshot.Result is not null)
                 Orders.Seal();
             Ships = draft;
+            runs = nextRuns;
             flights = nextFlights;
             CurrentSnapshot = snapshot;
         }
