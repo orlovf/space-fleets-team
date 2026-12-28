@@ -34,6 +34,7 @@
 - [Композиция действий и границы отката тика](../docs/ai/CONTRACTS.md#f05-action-drafts)
 - [Профиль топлива, расход и отказы движения](../docs/ai/CONTRACTS.md#f05-fuel)
 - [Личный боезапас и совместная фиксация выстрела и расхода](../docs/ai/CONTRACTS.md#f05-missiles)
+- [Приказ заправки, нейтральный заправщик и квоты приёма](../docs/ai/CONTRACTS.md#f05-refuel-orders)
 - [Журнал промптов](../docs/ai/PROMPTS.md)
 - [Правила рабочего процесса](../docs/ai/rules/workflow.md)
 - [Критерии готовности](../docs/ai/rules/definition-of-done.md)
