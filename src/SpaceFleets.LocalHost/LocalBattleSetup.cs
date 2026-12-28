@@ -12,6 +12,8 @@ public static class LocalBattleSetup
 {
     public static RuleProfile Basic => MotionCommands.BasicProfile;
     public static RuleProfile Fuel => BattleRules.FuelProfile;
+    public static RuleProfile Missiles => BattleRules.MissilesProfile;
+    public static RuleProfile FuelMissiles => BattleRules.FuelMissilesProfile;
     public static RuleProfileCatalog Profiles { get; } = RuleProfileCatalog.Create(BattleRules.Profiles);
 
     public static readonly Key<Func<IRotatable, int, ICommand>> Turn = new("commands.turn");
@@ -47,16 +49,19 @@ public static class LocalBattleSetup
             scope.Register(Commands, () => new ScopedCommands(scope.Resolve(Turn), scope.Resolve(StartMove),
                 scope.Resolve(Fire), scope.Resolve(Move)));
             scope.Register(Rules, () => BattleRules.Build(battle.SelectedProfile, scope.Resolve(Commands),
-                battle.SelectedProfile.Rules.Any(r => r.RuleId == "fuel") ? scope.Resolve(FuelOptions) : null));
+                battle.SelectedProfile.Rules.Any(r => r.RuleId == "fuel") ? scope.Resolve(FuelOptions) : null,
+                battle.SelectedProfile.Rules.Any(r => r.RuleId == "missiles") ? scope.Resolve(MissileOptions) : null));
             configure?.Invoke(scope, battle);
         }, new Dictionary<(string, int), Action<BattleScope, RuleDefinition>>
         {
             // BattleRules.Build installs the same mandatory pipeline for the host and replay.
-            [("fuel", 1)] = (scope, rule) => scope.Register(FuelOptions, () => FuelSettings.Parse(rule))
+            [("fuel", 1)] = (scope, rule) => scope.Register(FuelOptions, () => FuelSettings.Parse(rule)),
+            [("missiles", 1)] = (scope, rule) => scope.Register(MissileOptions, () => MissileSettings.Parse(rule))
         });
     }
 
     private static readonly Key<FuelSettings> FuelOptions = new("rules.fuel");
+    private static readonly Key<MissileSettings> MissileOptions = new("rules.missiles");
 
     private sealed class ScopedCommands(
         Func<IRotatable, int, ICommand> turn,
