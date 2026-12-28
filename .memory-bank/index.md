@@ -36,6 +36,7 @@
 - [Личный боезапас и совместная фиксация выстрела и расхода](../docs/ai/CONTRACTS.md#f05-missiles)
 - [Приказ заправки, нейтральный заправщик и квоты приёма](../docs/ai/CONTRACTS.md#f05-refuel-orders)
 - [Передача топлива, причины отказа и совместная фиксация остатков](../docs/ai/CONTRACTS.md#f05-refuel)
+- [Геометрия летящего тела и адаптация ракетного пути](../docs/ai/CONTRACTS.md#f05-contact-paths)
 - [Журнал промптов](../docs/ai/PROMPTS.md)
 - [Правила рабочего процесса](../docs/ai/rules/workflow.md)
 - [Критерии готовности](../docs/ai/rules/definition-of-done.md)

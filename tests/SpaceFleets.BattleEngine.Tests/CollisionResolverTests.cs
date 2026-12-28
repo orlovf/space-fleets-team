@@ -103,7 +103,7 @@ public sealed class CollisionResolverTests
         Assert.Equal(0, losses.Ships[first.Start.Id]);
         Assert.Equal(0, Assert.Single(losses.Rockets).Value);
         Assert.Equal(count + 1, losses.Events.Count);
-        Assert.Equal(gap / 25, ContactTime.First(rocket, next)!.Value, 15);
+        Assert.Equal(gap / 25, ContactTime.First(FlightPath.FromRocket(rocket), next)!.Value, 15);
     }
 
     [Theory]

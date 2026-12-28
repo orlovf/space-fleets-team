@@ -23,11 +23,12 @@ internal static class CollisionResolver
     {
         foreach (var rocket in rockets)
         {
+            var flight = FlightPath.FromRocket(rocket);
             foreach (var ship in ships)
             {
                 if (!ship.Start.IsActive || ship.Start.Id.FleetId == rocket.Start.ShooterId.FleetId)
                     continue;
-                if (ContactTime.First(rocket, ship) is double time)
+                if (ContactTime.First(flight, ship) is double time)
                     yield return new Contact(time, rocket.Start.Id, ship.Start.Id);
             }
         }
