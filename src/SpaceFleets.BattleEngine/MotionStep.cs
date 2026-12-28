@@ -42,11 +42,12 @@ internal sealed class MotionStep(BattleReady ready, BattleRules rules, TickDraft
         var paths = ImmutableArray.CreateBuilder<RocketPath>(active.Length);
         foreach (var flight in active)
             paths.Add(flight.Advance(ready.Settings, BattleState.TickSeconds));
-        tick.MoveMeteors();
+        var meteorPaths = tick.MoveMeteors();
         events.Add(new BattleEvent(BattleEventKind.ObjectsMoved));
 
-        var losses = CollisionResolver.Resolve(ships, paths);
+        var losses = CollisionResolver.Resolve(ships, paths, meteorPaths);
         events.AddRange(losses.Events);
+        tick.ApplyMeteorLosses(meteorPaths, losses.Meteors);
         for (var index = 0; index < ships.Length; index++)
         {
             if (losses.Ships.TryGetValue(ships[index].Start.Id, out var time))
@@ -74,7 +75,7 @@ internal sealed class MotionStep(BattleReady ready, BattleRules rules, TickDraft
         {
             Tanker = tick.Tanker,
             Meteors = tick.Meteors.IsEmpty ? [] : tick.Meteors.Select(flight => flight.Current).ToImmutableArray(),
-            MeteorPaths = tick.MeteorPaths,
+            MeteorPaths = meteorPaths.MoveToImmutable(),
             Result = result,
             Events = events.ToImmutableArray(),
             Rockets = survivors.ToImmutable(),
