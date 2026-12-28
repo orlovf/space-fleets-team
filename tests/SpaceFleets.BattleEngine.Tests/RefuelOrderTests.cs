@@ -56,7 +56,7 @@ public sealed class RefuelOrderTests
     public void PhaseOrderUsesShipNumberAndAlternatingSideOnlyForRefuel(bool reverse)
     {
         var state = CreateState();
-        // Exercise intake in isolation. No executable profile permits a transfer yet.
+        // Exercise intake in isolation from the execution of the transfer.
         var inbox = new OrderInbox(state, refuelEnabled: true);
         for (var tick = 1; tick <= 2; tick++)
         {
