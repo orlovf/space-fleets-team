@@ -54,12 +54,15 @@ public sealed class BattleState
         executable = rules.Matches(ready);
         clock = timeProvider ?? TimeProvider.System;
         this.onCompleted = onCompleted;
-        InitialSnapshot = new BattleSnapshot(ready.Battle.BattleId, ready.InitialTick, ready.Ships);
+        InitialSnapshot = new BattleSnapshot(ready.Battle.BattleId, ready.InitialTick, ready.Ships)
+        {
+            Tanker = ready.Tanker
+        };
         CurrentSnapshot = InitialSnapshot;
         // All elements are immutable. Replacing a ship affects only this battle's working array.
         Ships = ready.Ships.AsSpan().ToArray();
         runs = new MotionRun[Ships.Length];
-        Orders = new OrderInbox(this);
+        Orders = new OrderInbox(this, refuelEnabled: ready.Tanker is not null);
     }
 
     public BattleReady Ready { get; }

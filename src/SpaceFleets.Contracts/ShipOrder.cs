@@ -5,8 +5,8 @@ namespace SpaceFleets.Contracts;
 public sealed record ShipOrder(BattleId BattleId, PlayerId PlayerId, FleetId FleetId, ShipId ShipId,
     Guid OrderId, int TargetTick, ShipAction Action);
 
-// The numeric order is the order of the command phases within a tick.
-public enum ShipActionKind { Turn, StartMove, Fire }
+// Stable identifiers. The order of execution belongs to the battle engine.
+public enum ShipActionKind { Turn = 0, StartMove = 1, Fire = 2, Refuel = 3 }
 
 public abstract record ShipAction
 {
@@ -28,4 +28,9 @@ public sealed record StartMove : ShipAction
 public sealed record Fire : ShipAction
 {
     internal override ShipActionKind ActionKind => ShipActionKind.Fire;
+}
+
+public sealed record Refuel : ShipAction
+{
+    internal override ShipActionKind ActionKind => ShipActionKind.Refuel;
 }

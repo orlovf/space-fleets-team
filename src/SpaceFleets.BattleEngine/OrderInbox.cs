@@ -13,14 +13,18 @@ public sealed class OrderInbox
 {
     private readonly BattleState state;
     private readonly Side[] sides;
+    private readonly ImmutableArray<ShipActionKind> phases;
     private int tick;
     private bool open;
     private bool closed;
     private TickOrders? last;
 
-    internal OrderInbox(BattleState state)
+    internal OrderInbox(BattleState state, bool refuelEnabled)
     {
         this.state = state;
+        phases = refuelEnabled
+            ? [ShipActionKind.Turn, ShipActionKind.Refuel, ShipActionKind.StartMove, ShipActionKind.Fire]
+            : [ShipActionKind.Turn, ShipActionKind.StartMove, ShipActionKind.Fire];
         sides = state.Ready.Battle.Participants.Select((player, index) => new Side(this, player, index)).ToArray();
     }
 
@@ -60,15 +64,24 @@ public sealed class OrderInbox
         var receipts = sides.SelectMany(side => side.Current).ToImmutableArray();
         var orders = receipts.Where(receipt => receipt.Status == OrderStatus.Accepted)
             .Select(receipt => receipt.Order)
-            .OrderBy(order => order.Action.Kind)
-            .ThenBy(order => order.PlayerId == sides[0].PlayerId ? 0 : 1)
-            .ThenBy(order => order.ShipId.Number)
+            .OrderBy(ExecutionOrder)
             .ToImmutableArray();
         last = new TickOrders(tick, orders, receipts);
         open = false;
         foreach (var side in sides)
             side.ResetTick();
         return last;
+    }
+
+    private (int Phase, int First, int Second) ExecutionOrder(ShipOrder order)
+    {
+        var phase = phases.IndexOf(order.Action.Kind);
+        var side = order.PlayerId == sides[0].PlayerId ? 0 : 1;
+        var number = order.ShipId.Number;
+        // Only refuelling competes for a shared stock. Alternate the first side for each pair.
+        if (order.Action is Refuel)
+            return (phase, number, tick % 2 == 1 ? side : 1 - side);
+        return (phase, side, number);
     }
 
     public void Close()
@@ -94,7 +107,7 @@ public sealed class OrderInbox
     {
         private readonly HashSet<(ShipId, ShipActionKind)> slots = new();
         private readonly int count = inbox.state.Ready.Settings.ShipsPerFleet;
-        private long Capacity => 3L * count;
+        private long Capacity => (long)inbox.phases.Length * count;
         internal PlayerId PlayerId => owner.PlayerId;
         internal List<OrderReceipt> Current { get; } = new();
         // Battle and player are fixed by the inbox and this binding respectively.
@@ -173,6 +186,8 @@ public sealed class OrderInbox
                 return OrderRejectionReason.InactiveShip;
             if (order.Action is null)
                 return OrderRejectionReason.MissingAction;
+            if (!inbox.phases.Contains(order.Action.Kind))
+                return OrderRejectionReason.UnsupportedAction;
             if (order.Action is Turn { DeltaDegrees: 0 or < -180 or > 180 })
                 return OrderRejectionReason.InvalidTurn;
             return slots.Add((order.ShipId, order.Action.Kind)) ? null : OrderRejectionReason.SlotTaken;

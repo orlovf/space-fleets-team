@@ -20,7 +20,7 @@ internal sealed class MotionStep(BattleReady ready, BattleRules rules, TickDraft
                 events.Add(ForOrder(receipt.Order, BattleEventKind.OrderRejected, receipt.Reason));
         }
 
-        // OrderInbox sorts turns, starts and shots before any object moves.
+        // OrderInbox supplies the phase order before any object moves.
         foreach (var order in batch.Orders)
         {
             var offset = order.PlayerId == ready.Battle.Participants[0].PlayerId ? 0 : ready.Settings.ShipsPerFleet;
@@ -67,6 +67,7 @@ internal sealed class MotionStep(BattleReady ready, BattleRules rules, TickDraft
         var result = TickOutcome.Evaluate(ready.Battle, batch.Tick, draft, events, clock);
         var snapshot = new BattleSnapshot(ready.Battle.BattleId, batch.Tick, draft.ToImmutableArray())
         {
+            Tanker = ready.Tanker,
             Result = result,
             Events = events.ToImmutableArray(),
             Rockets = survivors.ToImmutable(),
