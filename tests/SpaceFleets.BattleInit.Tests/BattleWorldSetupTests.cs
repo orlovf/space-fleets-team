@@ -73,6 +73,35 @@ public sealed class BattleWorldSetupTests
             s => Assert.Equal(0, s.Fuel));
     }
 
+    [Fact]
+    public void BothFleetsStartWithIndividualMissileCountsIndependentOfFuel()
+    {
+        var battle = CreateBattle();
+        var options = new BattleSetupOptions();
+        var missiles = new RuleDefinition("missiles", 1, [new RuleParameter("capacity", "10", "rockets")]);
+        var empty = missiles with { Parameters = [new RuleParameter("capacity", "0", "rockets")] };
+        var unlimited = BattleWorld.Create(battle, options);
+        Assert.All(unlimited.Ships, ship => Assert.Null(ship.Missiles));
+
+        var noFuel = battle.SelectedProfile with { Rules = [missiles] };
+        var armed = BattleWorld.Create(battle with { SelectedProfile = noFuel }, options);
+        Assert.All(armed.Ships, ship =>
+        {
+            Assert.Equal(10, ship.Missiles);
+            Assert.Null(ship.Fuel);
+        });
+
+        var combined = Profile("100");
+        var both = combined with { Rules = [empty, .. combined.Rules] };
+        var world = BattleWorld.Create(battle with { SelectedProfile = both }, options);
+        Assert.All(world.Ships, ship =>
+        {
+            Assert.Equal(0, ship.Missiles);
+            Assert.Equal(100, ship.Fuel);
+        });
+        Assert.NotEqual(world.Ships[0], world.Ships[0] with { Missiles = null });
+    }
+
     [Theory]
     [InlineData(2, "capacity", "10", "units")]
     [InlineData(1, "cost", "10", "units")]
