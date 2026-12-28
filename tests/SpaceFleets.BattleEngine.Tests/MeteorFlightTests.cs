@@ -12,14 +12,14 @@ public sealed class MeteorFlightTests
         var ready = BattleStateTests.CreateReady();
         return ready with
         {
+            Battle = ready.Battle with { SelectedProfile = BattleRules.MeteorsProfile },
             Settings = ready.Settings with { Width = 1000, Height = height, Seed = seed, InitialSpeed = 0 },
-            Ships = [.. ready.Ships.Select(s => s with { Speed = 0 })]
+            // Keep the flight-only fixtures in the gap between the two innermost lanes.
+            Ships = [.. ready.Ships.Select((s, i) => s with { Speed = 0, X = i == 0 ? 477 : 523 })]
         };
     }
 
-    private static BattleState Start(BattleReady ready, MeteorSchedule? schedule = null) =>
-        BattleState.FromRules(ready, BattleRules.Build(ready.Battle.SelectedProfile, new MotionCommands(),
-            [], [], meteors: schedule ?? new MeteorSchedule()));
+    private static BattleState Start(BattleReady ready) => BattleState.ForReplay(ready);
 
     private static BattleSnapshot Until(BattleState state, int tick)
     {
@@ -92,9 +92,9 @@ public sealed class MeteorFlightTests
     public void InterleavedBattlesAndReplayKeepIndependentSchedules(int seed, double first, double second)
     {
         var ready = World(seed, 1200);
-        var schedule = new MeteorSchedule();
-        var left = Start(ready, schedule);
-        var right = Start(World(), schedule);
+        var rules = BattleRules.Build(ready.Battle.SelectedProfile, new MotionCommands());
+        var left = BattleState.FromRules(ready, rules);
+        var right = BattleState.FromRules(World(), rules);
         var replay = Start(ready);
         for (var tick = 1; tick <= 200; tick++)
         {
@@ -203,9 +203,7 @@ public sealed class MeteorFlightTests
     public void FailureAfterFlightDoesNotPublishFinalWave()
     {
         var ready = World();
-        var rules = BattleRules.Build(ready.Battle.SelectedProfile, new MotionCommands(),
-            [], [], meteors: new MeteorSchedule());
-        var state = BattleState.FromRules(ready, rules, new BrokenClock());
+        var state = BattleState.ForReplay(ready, new BrokenClock());
         var previous = Until(state, 1199);
         Assert.Throws<ApplicationException>(() => state.Advance(1200));
         Assert.Same(previous, state.CurrentSnapshot);
@@ -216,13 +214,13 @@ public sealed class MeteorFlightTests
     }
 
     [Fact]
-    public void PublicReplayKeepsMeteorsDisabled()
+    public void BasicReplayKeepsMeteorsDisabled()
     {
         var ready = World();
-        var tick = Until(BattleState.ForReplay(ready), 100);
+        var basic = ready with { Battle = ready.Battle with { SelectedProfile = MotionCommands.BasicProfile } };
+        var tick = Until(BattleState.ForReplay(basic), 100);
         Assert.Empty(tick.Meteors);
         Assert.Empty(tick.MeteorPaths);
         Assert.DoesNotContain(tick.Events, e => e.Kind == BattleEventKind.MeteorCreated);
-        Assert.All(BattleRules.Profiles, profile => Assert.DoesNotContain(profile.Rules, r => r.RuleId == "meteors"));
     }
 }

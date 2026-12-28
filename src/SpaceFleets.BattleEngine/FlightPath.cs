@@ -30,4 +30,7 @@ internal readonly record struct FlightPath(
 
     internal static FlightPath FromRocket(RocketPath path) =>
         new(path.Start.X, path.Start.Y, path.End.X, path.End.Y, path.Start.Radius, path.EndFraction);
+
+    internal static FlightPath FromMeteor(MeteorPath path) =>
+        new(path.Start.X, path.Start.Y, path.End.X, path.End.Y, path.Start.Radius, path.EndFraction);
 }

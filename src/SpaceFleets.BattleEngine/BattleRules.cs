@@ -21,8 +21,25 @@ public sealed class BattleRules
         2, 1200, [.. FuelProfile.Rules, RefuelRule]);
     public static RuleProfile FuelMissilesRefuelProfile { get; } = new(new RuleProfileKey("extended-fuel-missiles-refuel", 1),
         2, 1200, [.. FuelMissilesProfile.Rules, RefuelRule]);
+    private static readonly RuleDefinition MeteorRule = new("meteors", 1,
+        [new RuleParameter("period", "100", "ticks"), new RuleParameter("radius", "10", "distance"),
+            new RuleParameter("speed", "100", "distance/s")]);
+    public static RuleProfile MeteorsProfile { get; } = WithMeteors(MotionCommands.BasicProfile);
+    public static RuleProfile FuelMeteorsProfile { get; } = WithMeteors(FuelProfile);
+    public static RuleProfile MeteorsMissilesProfile { get; } = WithMeteors(MissilesProfile);
+    public static RuleProfile FuelMeteorsMissilesProfile { get; } = WithMeteors(FuelMissilesProfile);
+    public static RuleProfile FuelMeteorsRefuelProfile { get; } = WithMeteors(FuelRefuelProfile);
+    public static RuleProfile FuelMeteorsMissilesRefuelProfile { get; } = WithMeteors(FuelMissilesRefuelProfile);
     public static ImmutableArray<RuleProfile> Profiles { get; } =
-        [MotionCommands.BasicProfile, FuelProfile, MissilesProfile, FuelMissilesProfile, FuelRefuelProfile, FuelMissilesRefuelProfile];
+        [MotionCommands.BasicProfile, FuelProfile, MissilesProfile, FuelMissilesProfile, FuelRefuelProfile, FuelMissilesRefuelProfile,
+            MeteorsProfile, FuelMeteorsProfile, MeteorsMissilesProfile, FuelMeteorsMissilesProfile, FuelMeteorsRefuelProfile,
+            FuelMeteorsMissilesRefuelProfile];
+
+    private static RuleProfile WithMeteors(RuleProfile profile)
+    {
+        var rules = profile.Rules.Add(MeteorRule).OrderBy(r => r.RuleId, StringComparer.Ordinal).ToImmutableArray();
+        return profile with { Key = new RuleProfileKey("extended-" + string.Join("-", rules.Select(r => r.RuleId)), 1), Rules = rules };
+    }
 
     public RuleProfile Profile { get; }
     public MotionCommands Commands { get; }
@@ -69,12 +86,12 @@ public sealed class BattleRules
     public static bool Supports(RuleProfile profile) => Find(profile) is not null;
 
     public static BattleRules Build(RuleProfile profile, MotionCommands commands, FuelSettings? fuel = null,
-        MissileSettings? missiles = null, RefuelSettings? refuel = null) =>
-        Build(profile, commands, [], [], fuel, missiles, refuel);
+        MissileSettings? missiles = null, RefuelSettings? refuel = null, RuleDefinition? meteors = null) =>
+        Build(profile, commands, [], [], fuel, missiles, refuel, meteors);
 
     internal static BattleRules Build(RuleProfile profile, MotionCommands commands,
         ActionPart<ShipMotionAdapter>[] movement, ActionPart<FireContext>[] shots, FuelSettings? fuel = null,
-        MissileSettings? missiles = null, RefuelSettings? refuel = null, MeteorSchedule? meteors = null)
+        MissileSettings? missiles = null, RefuelSettings? refuel = null, RuleDefinition? meteors = null)
     {
         ArgumentNullException.ThrowIfNull(commands);
         ArgumentNullException.ThrowIfNull(profile);
@@ -108,7 +125,16 @@ public sealed class BattleRules
         refuel ??= expectedRefuel;
         if (refuel != expectedRefuel)
             throw new NotSupportedException("Refuel settings do not match the selected profile.");
-        return new BattleRules(registered, commands, new(movement), new(shots), fuel?.Capacity, missiles?.Capacity, refuel, meteors);
+        var expectedMeteors = registered.Rules.SingleOrDefault(r => r.RuleId == "meteors");
+        if (meteors is not null)
+        {
+            // Apply the same validity and parameter ordering rules as profile selection.
+            var supplied = profile with { Rules = [meteors] };
+            if (!RuleProfile.IsCompleteForV1(supplied) || supplied.Canonicalize().Rules[0] != expectedMeteors)
+                throw new NotSupportedException("Meteor settings do not match the selected profile.");
+        }
+        var schedule = expectedMeteors is null ? null : new MeteorSchedule();
+        return new BattleRules(registered, commands, new(movement), new(shots), fuel?.Capacity, missiles?.Capacity, refuel, schedule);
     }
 
     internal bool Matches(BattleReady ready)
