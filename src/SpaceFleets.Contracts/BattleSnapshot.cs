@@ -26,6 +26,7 @@ public sealed record BattleEvent(BattleEventKind Kind, ShipId? ShipId = null, Pl
 public sealed record BattleSnapshot(BattleId BattleId, int Tick, ImmutableArray<ShipSnapshot> Ships)
 {
     public BattleResult? Result { get; init; }
+    public TankerSnapshot? Tanker { get; init; }
     public BattleStatus Status => Result is null ? BattleStatus.Active : BattleStatus.Finished;
     public ImmutableArray<BattleEvent> Events { get; init; } = [];
     public ImmutableArray<RocketSnapshot> Rockets { get; init; } = [];
@@ -36,6 +37,7 @@ public sealed record BattleSnapshot(BattleId BattleId, int Tick, ImmutableArray<
         BattleId == other.BattleId &&
         Tick == other.Tick &&
         Result == other.Result &&
+        Tanker == other.Tanker &&
         Ships.ContentEquals(other.Ships) &&
         Rockets.ContentEquals(other.Rockets) &&
         RocketPaths.ContentEquals(other.RocketPaths) &&
@@ -43,5 +45,5 @@ public sealed record BattleSnapshot(BattleId BattleId, int Tick, ImmutableArray<
 
     public override int GetHashCode() =>
         HashCode.Combine(BattleId, Tick, Ships.GetContentHashCode(), Events.GetContentHashCode(),
-            Rockets.GetContentHashCode(), RocketPaths.GetContentHashCode(), Result);
+            Rockets.GetContentHashCode(), RocketPaths.GetContentHashCode(), Result, Tanker);
 }

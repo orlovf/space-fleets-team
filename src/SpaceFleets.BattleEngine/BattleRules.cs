@@ -105,7 +105,8 @@ public sealed class BattleRules
             return false;
         }
 
-        return ready.Ships.All(MatchesInitialResources);
+        // No executable profile includes a tanker yet. Inspection at tick zero remains available.
+        return ready.Tanker is null && ready.Ships.All(MatchesInitialResources);
     }
 
     private bool MatchesInitialResources(ShipSnapshot ship) =>

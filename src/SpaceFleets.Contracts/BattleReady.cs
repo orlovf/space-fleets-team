@@ -55,12 +55,14 @@ public sealed record BattleReady(BattleCreated Battle, BattleWorldSettings Setti
 {
     public const int StartTick = 0;
     public int InitialTick => StartTick;
+    public TankerSnapshot? Tanker { get; init; }
 
     public bool Equals(BattleReady? other) =>
         other is not null &&
         Battle == other.Battle &&
         Settings == other.Settings &&
+        Tanker == other.Tanker &&
         Ships.ContentEquals(other.Ships);
 
-    public override int GetHashCode() => HashCode.Combine(Battle, Settings, Ships.GetContentHashCode());
+    public override int GetHashCode() => HashCode.Combine(Battle, Settings, Ships.GetContentHashCode(), Tanker);
 }
