@@ -111,7 +111,7 @@ internal sealed class MotionStep(BattleReady ready, BattleRules rules, TickDraft
                 success = BattleEventKind.ShipTurned;
                 break;
             case Fire:
-                FireRocket(order, ship);
+                FireRocket(order, index);
                 return;
             case StartMove:
                 command = rules.Commands.StartMove(target);
@@ -132,19 +132,20 @@ internal sealed class MotionStep(BattleReady ready, BattleRules rules, TickDraft
         events.Add(ForOrder(order, success));
     }
 
-    private void FireRocket(ShipOrder order, ShipSnapshot ship)
+    private void FireRocket(ShipOrder order, int index)
     {
-        var weapon = new ShipWeaponAdapter(ship);
         var id = new RocketId(order.BattleId, order.PlayerId, order.OrderId);
-        var command = rules.Fire(weapon, id);
+        var context = new FireContext(draft[index], id);
+        var command = rules.Fire(context);
         if (!command.Execute())
         {
             events.Add(ForOrder(order, BattleEventKind.OrderRejected, command.RejectionReason));
             return;
         }
-        var rocket = weapon.Pending ?? throw new InvalidOperationException("Fire succeeded without a rocket.");
+        var rocket = context.Weapon.Pending ?? throw new InvalidOperationException("Fire succeeded without a rocket.");
         if (rocket.Id != id)
             throw new InvalidOperationException("Rocket identity does not match the fire order.");
+        draft[index] = context.Snapshot();
         tick.Launches.Add(new RocketFlight(rocket));
         events.Add(ForOrder(order, BattleEventKind.ShipFired));
     }

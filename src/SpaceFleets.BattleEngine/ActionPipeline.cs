@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using SpaceFleets.Contracts;
 
 namespace SpaceFleets.BattleEngine;
 
@@ -36,17 +37,25 @@ internal sealed class ActionPipeline<T>
 
     internal ICommand Compose(T target, Func<ICommand> createBase)
     {
-        var action = replacement is null ? createBase() : replacement(target);
+        ICommand CreateAction() => replacement is null ? createBase() : replacement(target);
         if (checks.Count == 0 && debits.Count == 0)
-            return action;
+            return CreateAction();
 
         var sequence = new ICommand[checks.Count + 1 + debits.Count];
         var index = 0;
         foreach (var check in checks)
             sequence[index++] = check(target);
-        sequence[index++] = action;
+        sequence[index++] = checks.Count == 0 ? CreateAction() : new DeferredCommand(CreateAction);
         foreach (var debit in debits)
             sequence[index++] = debit(target);
         return new CompositeCommand(sequence);
+    }
+
+    // A failed guard must not even invoke the configured action factory.
+    private sealed class DeferredCommand(Func<ICommand> create) : ICommand
+    {
+        private readonly Lazy<ICommand> command = new(create, isThreadSafe: false);
+        public bool Execute() => command.Value.Execute();
+        public OrderRejectionReason RejectionReason => command.Value.RejectionReason;
     }
 }
