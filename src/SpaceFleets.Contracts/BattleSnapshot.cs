@@ -6,7 +6,7 @@ namespace SpaceFleets.Contracts;
 public enum BattleEventKind
 {
     OrderRejected, ShipTurned, MovementStarted, MovementRejected, ObjectsMoved, ShipFired, ObjectsDestroyed,
-    BattleContinues, WinnerDetermined, Draw, BattleEnded, ShipRefueled
+    BattleContinues, WinnerDetermined, Draw, BattleEnded, ShipRefueled, MeteorCreated
 }
 
 public enum BattleStatus { Active, Finished }
@@ -17,6 +17,7 @@ public sealed record BattleEvent(BattleEventKind Kind, ShipId? ShipId = null, Pl
     Guid? OrderId = null, OrderRejectionReason? Reason = null)
 {
     public RocketId? RocketId { get; init; }
+    public MeteorId? MeteorId { get; init; }
     public int? FuelTransferred { get; init; }
     public double? ContactFraction { get; init; }
     public DestructionCause? Cause { get; init; }
@@ -32,6 +33,8 @@ public sealed record BattleSnapshot(BattleId BattleId, int Tick, ImmutableArray<
     public ImmutableArray<BattleEvent> Events { get; init; } = [];
     public ImmutableArray<RocketSnapshot> Rockets { get; init; } = [];
     public ImmutableArray<RocketPath> RocketPaths { get; init; } = [];
+    public ImmutableArray<MeteorSnapshot> Meteors { get; init; } = [];
+    public ImmutableArray<MeteorPath> MeteorPaths { get; init; } = [];
 
     public bool Equals(BattleSnapshot? other) =>
         other is not null &&
@@ -42,9 +45,12 @@ public sealed record BattleSnapshot(BattleId BattleId, int Tick, ImmutableArray<
         Ships.ContentEquals(other.Ships) &&
         Rockets.ContentEquals(other.Rockets) &&
         RocketPaths.ContentEquals(other.RocketPaths) &&
+        Meteors.ContentEquals(other.Meteors) &&
+        MeteorPaths.ContentEquals(other.MeteorPaths) &&
         Events.ContentEquals(other.Events);
 
     public override int GetHashCode() =>
         HashCode.Combine(BattleId, Tick, Ships.GetContentHashCode(), Events.GetContentHashCode(),
-            Rockets.GetContentHashCode(), RocketPaths.GetContentHashCode(), Result, Tanker);
+            Rockets.GetContentHashCode(), RocketPaths.GetContentHashCode(), Result,
+            HashCode.Combine(Tanker, Meteors.GetContentHashCode(), MeteorPaths.GetContentHashCode()));
 }

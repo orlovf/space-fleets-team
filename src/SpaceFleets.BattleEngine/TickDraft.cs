@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using SpaceFleets.Contracts;
 
 namespace SpaceFleets.BattleEngine;
@@ -11,6 +12,33 @@ internal sealed class TickDraft(ShipSnapshot[] ships, MotionRun[] runs, TankerSn
     internal MotionRun[] Runs { get; } = (MotionRun[])runs.Clone();
     internal List<BattleEvent> Events { get; } = new();
     internal List<RocketFlight> Launches { get; } = new();
+
+    internal ImmutableArray<MeteorFlight> Meteors { get; set; } = [];
+    internal ImmutableArray<MeteorPath> MeteorPaths { get; private set; } = [];
+
+    internal void Spawn(MeteorSnapshot meteor)
+    {
+        Meteors = Meteors.Add(new MeteorFlight(meteor));
+        Events.Add(new BattleEvent(BattleEventKind.MeteorCreated) { MeteorId = meteor.Id });
+    }
+
+    internal void MoveMeteors()
+    {
+        if (Meteors.IsEmpty)
+            return;
+
+        var paths = ImmutableArray.CreateBuilder<MeteorPath>(Meteors.Length);
+        var survivors = ImmutableArray.CreateBuilder<MeteorFlight>();
+        foreach (var flight in Meteors)
+        {
+            var path = flight.Advance();
+            paths.Add(path);
+            if (!path.Exited)
+                survivors.Add(flight with { Current = path.End, CompletedTicks = flight.CompletedTicks + 1 });
+        }
+        MeteorPaths = paths.MoveToImmutable();
+        Meteors = survivors.ToImmutable();
+    }
 
     private readonly Dictionary<int, (double Speed, int EventIndex)> starts = new();
 

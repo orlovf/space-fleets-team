@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
 using SpaceFleets.Contracts;
 
 namespace SpaceFleets.BattleEngine;
@@ -27,6 +28,9 @@ internal sealed class MotionStep(BattleReady ready, BattleRules rules, TickDraft
             Apply(order, offset + order.ShipId.Number - 1);
         }
 
+        if (rules.Meteors is { } schedule)
+            new SpawnMeteorsCommand(schedule, ready.Battle.BattleId, ready.Settings, batch.Tick, tick.Spawn).Execute();
+
         var ships = new ShipPath[draft.Length];
         for (var index = 0; index < draft.Length; index++)
         {
@@ -38,6 +42,7 @@ internal sealed class MotionStep(BattleReady ready, BattleRules rules, TickDraft
         var paths = ImmutableArray.CreateBuilder<RocketPath>(active.Length);
         foreach (var flight in active)
             paths.Add(flight.Advance(ready.Settings, BattleState.TickSeconds));
+        tick.MoveMeteors();
         events.Add(new BattleEvent(BattleEventKind.ObjectsMoved));
 
         var losses = CollisionResolver.Resolve(ships, paths);
@@ -68,6 +73,8 @@ internal sealed class MotionStep(BattleReady ready, BattleRules rules, TickDraft
         var snapshot = new BattleSnapshot(ready.Battle.BattleId, batch.Tick, draft.ToImmutableArray())
         {
             Tanker = tick.Tanker,
+            Meteors = tick.Meteors.IsEmpty ? [] : tick.Meteors.Select(flight => flight.Current).ToImmutableArray(),
+            MeteorPaths = tick.MeteorPaths,
             Result = result,
             Events = events.ToImmutableArray(),
             Rockets = survivors.ToImmutable(),
