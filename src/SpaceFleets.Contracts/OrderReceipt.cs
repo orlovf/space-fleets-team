@@ -18,7 +18,8 @@ public enum OrderRejectionReason
     AlreadyMoving,
     CommandRejected,
     UnsupportedAction,
-    InsufficientFuel
+    InsufficientFuel,
+    NoMissiles
 }
 
 // Accepted means admitted to the tick. It says nothing about the result of execution.
