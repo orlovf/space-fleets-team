@@ -191,6 +191,14 @@ public sealed class FullRuleJourneyTests
 
     private static void CheckComparison(RuleRecording log)
     {
+        var initial = log.Frames[0];
+        var ship = initial.Ships[0];
+        foreach (var x in new[] { Math.BitDecrement(ship.X), Math.BitIncrement(ship.X) })
+        {
+            var changed = initial with { Ships = initial.Ships.SetItem(0, ship with { X = x }) };
+            Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => RuleJourney.AssertFrame(initial, changed));
+        }
+
         var last = log.Frames[^1];
         Assert.NotEqual(last, last with { Ships = last.Ships.SetItem(0, last.Ships[0] with { Fuel = 5 }) });
         Assert.NotEqual(last, last with { Ships = last.Ships.SetItem(0, last.Ships[0] with { Missiles = 10 }) });

@@ -64,7 +64,7 @@ public sealed class RuleMatrixTests
             journey.Clock.Now = DateTimeOffset.UnixEpoch.AddMilliseconds(100 * tick);
             var snapshot = tick == 0 ? initial : host.Advance(id, tick);
             var expected = RuleMatrixExpected.Frame(result, tick, fuel, missiles, meteors, refuel);
-            RuleMatrixExpected.AssertFrame(expected, snapshot);
+            RuleJourney.AssertFrame(expected, snapshot);
             Assert.Equal(snapshot, frames[tick]);
             if (tick == 0)
                 continue;
@@ -84,7 +84,10 @@ public sealed class RuleMatrixTests
         Assert.Equal(last + 1, frames.Count);
         Assert.Equal(2 * last, packets.Count);
         Assert.Equal(result, host.GetCompletion(id)!.Result);
-        Assert.Equal(frames[^1], host.GetCompletion(id)!.Snapshot);
+        Assert.Equal(new BattleCompletion(new BattleTermination(id, BattleEndReason.Victory), frames[^1]),
+            host.GetCompletion(id));
+        Assert.Same(frames[^1], host.GetSnapshot(id));
+        host.DeliverPending();
         Assert.Equal(1, host.GetDelivery(id)!.Attempts);
         Assert.Equal(OperationStatus.Applied, host.GetDelivery(id)!.Status);
         var recording = new RuleRecording(ready, typeof(BattleState).Module.ModuleVersionId, end,

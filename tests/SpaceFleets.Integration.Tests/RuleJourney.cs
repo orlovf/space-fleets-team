@@ -14,12 +14,20 @@ internal sealed class RuleJourney
     internal MatchmakingService Service { get; }
     internal BattleInitializer Initializer { get; }
 
-    // The closed-form X uses integer steps. Projecting via elapsed seconds can differ by one ULP.
     internal static void AssertFrame(BattleSnapshot expected, BattleSnapshot actual)
     {
+        if (expected.Tick == BattleReady.StartTick)
+        {
+            Assert.Equal(expected, actual);
+            return;
+        }
+
+        // The closed-form X uses integer steps. Projecting via elapsed seconds can differ by one ULP.
         var x = expected.Ships[0].X;
         var mover = actual.Ships[0];
         Assert.InRange(mover.X, Math.BitDecrement(x), Math.BitIncrement(x));
+        Assert.Equal<RocketPath>(expected.RocketPaths, actual.RocketPaths);
+        Assert.Equal<BattleEvent>(expected.Events, actual.Events);
         Assert.Equal(expected, actual with { Ships = actual.Ships.SetItem(0, mover with { X = x }) });
     }
 

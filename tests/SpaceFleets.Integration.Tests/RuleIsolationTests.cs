@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using SpaceFleets.BattleEngine;
 using SpaceFleets.BattleInit;
 using SpaceFleets.Contracts;
 using SpaceFleets.LocalHost;
@@ -15,25 +16,41 @@ public sealed class RuleIsolationTests
     [Fact]
     public void IdenticalOrderIdsDoNotShareResourcesFlightsOrParticipantLifetimes()
     {
-        var journey = new RuleJourney(new BattleSetupOptions(ShipsPerFleet: 1, Seed: 2));
+        var options = new BattleSetupOptions(ShipsPerFleet: 1, Seed: 2);
+        var journey = new RuleJourney(options);
         var first = journey.Match(LocalBattleSetup.FuelRefuel.Key);
         var second = journey.Match(LocalBattleSetup.FuelMeteorsMissilesRefuel.Key, 3);
         var a = first.BattleId;
         var b = second.BattleId;
         var disposed = new List<BattleId>();
+        var packets = new List<RulePacket>();
+        var frames = new List<BattleSnapshot>();
+        var replies = new List<PlayerReceipts>();
         var bots = new BotCatalog(new Dictionary<BotRef, Func<IBattleBot>>
         {
-            [first.Participants[0].Bot] = () => new Pilot(true, a, disposed),
-            [first.Participants[1].Bot] = () => new Pilot(false, a, disposed)
+            [first.Participants[0].Bot] = () => new Pilot(true, a, disposed, packets),
+            [first.Participants[1].Bot] = () => new Pilot(false, a, disposed, packets)
         });
         var host = new BattleHost(journey.Initializer, LocalBattleSetup.CreateFactory(bots),
             journey.Service.Terminate, journey.Clock);
         Assert.True(host.PrepareAndStart(a));
         Assert.True(host.PrepareAndStart(b));
+        frames.Add(Assert.IsType<BattleSnapshot>(host.GetSnapshot(a)));
+        frames.Add(Assert.IsType<BattleSnapshot>(host.GetSnapshot(b)));
+
+        BattleSnapshot Step(BattleCreated battle, int tick)
+        {
+            var frame = host.Advance(battle.BattleId, tick);
+            frames.Add(frame);
+            foreach (var side in battle.Participants)
+                replies.Add(Assert.IsType<PlayerReceipts>(host.GetReceipts(battle.BattleId, tick, side.PlayerId)));
+            return frame;
+        }
+
         for (var tick = 1; tick <= 67; tick++)
         {
-            var left = host.Advance(a, tick);
-            var right = host.Advance(b, tick);
+            var left = Step(first, tick);
+            var right = Step(second, tick);
             if (tick != 51)
                 continue;
 
@@ -55,7 +72,7 @@ public sealed class RuleIsolationTests
         Assert.Equal(270, before.Tanker!.Stock);
         Assert.Empty(disposed);
         // The stationary target is hit at X=850-22. Its counterpart in B has moved north.
-        var finalA = host.Advance(a, 68);
+        var finalA = Step(first, 68);
         Assert.Equal(first.Participants[0].FleetId, finalA.Result!.WinnerFleetId);
         Assert.Equal(828, Assert.Single(finalA.RocketPaths).End.X);
         Assert.Equal(249, finalA.Tanker!.Stock);
@@ -66,20 +83,20 @@ public sealed class RuleIsolationTests
         Assert.All(second.Participants, p => Assert.Equal(new PlayerParticipation(null, b),
             journey.Service.GetParticipation(p.PlayerId)));
 
-        var next = host.Advance(b, 68);
+        var next = Step(second, 68);
         Assert.Equal(850, Assert.Single(next.Rockets).X);
         Assert.Equal(62, next.Ships[0].Fuel);
         Assert.Equal(9, next.Ships[0].Missiles);
         Assert.Equal(270, next.Tanker!.Stock);
         // At X=490 the second pilot can still draw 30 and spend one more missile.
-        var refill = host.Advance(b, 69);
+        var refill = Step(second, 69);
         Assert.Equal(91, refill.Ships[0].Fuel);
         Assert.Equal(8, refill.Ships[0].Missiles);
         Assert.Equal(240, refill.Tanker!.Stock);
         for (var tick = 70; tick < 100; tick++)
-            Assert.Empty(host.Advance(b, tick).Meteors);
+            Assert.Empty(Step(second, tick).Meteors);
 
-        var finalB = host.Advance(b, 100);
+        var finalB = Step(second, 100);
         Assert.Equal(second.Participants[0].FleetId, finalB.Result!.WinnerFleetId);
         Assert.Equal(60, finalB.Ships[0].Fuel);
         Assert.Equal(8, finalB.Ships[0].Missiles);
@@ -92,6 +109,17 @@ public sealed class RuleIsolationTests
         Assert.Equal(new[] { a, a, b, b }, disposed);
         Assert.Same(finalA, host.GetSnapshot(a));
         Reapply(journey, second, 3);
+
+        // The players are disjoint, even though the two histories reuse order IDs.
+        foreach (var battle in new[] { first, second })
+        {
+            var ready = BattleReadyMapper.FromWorld(BattleWorld.Create(battle, options));
+            bool Own(PlayerId sender) => battle.Participants.Any(side => side.PlayerId == sender);
+            var log = new RuleRecording(ready, typeof(BattleState).Module.ModuleVersionId, journey.Clock.Now,
+                [.. packets.Where(p => Own(p.Sender))], [.. replies.Where(r => Own(r.Sender))],
+                [.. frames.Where(f => f.BattleId == battle.BattleId)]);
+            log.AssertReplay();
+        }
     }
 
     private static void Reapply(RuleJourney journey, BattleCreated battle, int firstPlayer)
@@ -107,7 +135,7 @@ public sealed class RuleIsolationTests
 
     private static Guid OrderId(int number) => new(number, 0, 0, new byte[8]);
 
-    private sealed class Pilot(bool attacker, BattleId first, List<BattleId> disposed) : IScenarioBot
+    private sealed class Pilot(bool attacker, BattleId first, List<BattleId> disposed, List<RulePacket> packets) : IScenarioBot
     {
         private BotContext context = null!;
         public void Bind(BotContext binding) => context = binding;
@@ -118,7 +146,7 @@ public sealed class RuleIsolationTests
             var tick = previous.Tick + 1;
             ShipOrder Order(int id, ShipAction action) => new(context.BattleId, context.PlayerId,
                 context.FleetId, new ShipId(context.FleetId, 1), OrderId(id), tick, action);
-            return (attacker, tick, context.BattleId == first) switch
+            ImmutableArray<ShipOrder> orders = (attacker, tick, context.BattleId == first) switch
             {
                 (true, 1, _) => [Order(1, new StartMove())],
                 (false, 1, false) => [Order(6, new Turn(-90)), Order(7, new StartMove())],
@@ -127,6 +155,8 @@ public sealed class RuleIsolationTests
                 (true, 69, false) => [Order(4, new Refuel()), Order(5, new Fire())],
                 _ => []
             };
+            packets.Add(new RulePacket(tick, context.PlayerId, orders));
+            return orders;
         }
     }
 }
