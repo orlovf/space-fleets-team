@@ -6,7 +6,7 @@ namespace SpaceFleets.Contracts;
 public enum BattleEventKind
 {
     OrderRejected, ShipTurned, MovementStarted, MovementRejected, ObjectsMoved, ShipFired, ObjectsDestroyed,
-    BattleContinues, WinnerDetermined, Draw, BattleEnded
+    BattleContinues, WinnerDetermined, Draw, BattleEnded, ShipRefueled
 }
 
 public enum BattleStatus { Active, Finished }
@@ -17,6 +17,7 @@ public sealed record BattleEvent(BattleEventKind Kind, ShipId? ShipId = null, Pl
     Guid? OrderId = null, OrderRejectionReason? Reason = null)
 {
     public RocketId? RocketId { get; init; }
+    public int? FuelTransferred { get; init; }
     public double? ContactFraction { get; init; }
     public DestructionCause? Cause { get; init; }
     public FleetId? WinnerFleetId { get; init; }
