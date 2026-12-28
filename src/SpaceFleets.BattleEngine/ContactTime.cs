@@ -1,5 +1,4 @@
 using System;
-using SpaceFleets.Contracts;
 
 namespace SpaceFleets.BattleEngine;
 
@@ -9,16 +8,16 @@ internal static class ContactTime
     private static readonly double Epsilon = Math.BitIncrement(1d) - 1d;
     private static readonly double Roundoff = 32 * Epsilon;
 
-    internal static double? First(RocketPath rocket, ShipPath ship)
+    internal static double? First(FlightPath flight, ShipPath ship)
     {
-        var exit = Fraction(rocket.EndFraction);
+        var exit = Fraction(flight.EndFraction);
         var stop = Fraction(ship.EndFraction);
         var split = Math.Min(exit, stop);
-        var radius = rocket.Start.Radius + ship.Start.Radius;
+        var radius = flight.Radius + ship.Start.Radius;
         Finite(radius * radius);
 
-        var from = new Point(rocket.Start.X, rocket.Start.Y);
-        var to = new Point(rocket.End.X, rocket.End.Y);
+        var from = new Point(flight.StartX, flight.StartY);
+        var to = new Point(flight.EndX, flight.EndY);
         var target = new Point(ship.Start.X, ship.Start.Y);
         var wall = new Point(ship.End.X, ship.End.Y);
         // Keep the two coordinate uncertainties separate. A translation along the
@@ -36,7 +35,7 @@ internal static class ContactTime
         if (split == exit)
             return null;
 
-        // The ship is stationary for the rest of the rocket's path.
+        // The ship is stationary for the rest of the flight.
         return split + (exit - split) * OnSegment(relative, to - wall, radius, error);
     }
 
