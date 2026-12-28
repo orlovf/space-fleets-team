@@ -39,6 +39,7 @@
 - [Геометрия летящего тела и адаптация ракетного пути](../docs/ai/CONTRACTS.md#f05-contact-paths)
 - [Расписание, рождение и полёт метеоритов](../docs/ai/CONTRACTS.md#f05-meteor-flight)
 - [Общая хронология ударов ракет и метеоритов, 12 профилей боя](../docs/ai/CONTRACTS.md#f05-meteor-contacts)
+- [Матрица 12+4, независимые расчёты и повтор полного боя без ботов](../swarm-report/f05-integration.md)
 - [Журнал промптов](../docs/ai/PROMPTS.md)
 - [Правила рабочего процесса](../docs/ai/rules/workflow.md)
 - [Критерии готовности](../docs/ai/rules/definition-of-done.md)
