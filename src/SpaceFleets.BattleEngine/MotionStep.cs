@@ -67,7 +67,7 @@ internal sealed class MotionStep(BattleReady ready, BattleRules rules, TickDraft
         var result = TickOutcome.Evaluate(ready.Battle, batch.Tick, draft, events, clock);
         var snapshot = new BattleSnapshot(ready.Battle.BattleId, batch.Tick, draft.ToImmutableArray())
         {
-            Tanker = ready.Tanker,
+            Tanker = tick.Tanker,
             Result = result,
             Events = events.ToImmutableArray(),
             Rockets = survivors.ToImmutable(),
@@ -114,6 +114,9 @@ internal sealed class MotionStep(BattleReady ready, BattleRules rules, TickDraft
             case Fire:
                 FireRocket(order, index);
                 return;
+            case Refuel:
+                RefuelShip(order, index, target);
+                return;
             case StartMove:
                 command = rules.Commands.StartMove(target);
                 success = BattleEventKind.MovementStarted;
@@ -131,6 +134,24 @@ internal sealed class MotionStep(BattleReady ready, BattleRules rules, TickDraft
             tick.RememberStart(index);
         draft[index] = target.Snapshot();
         events.Add(ForOrder(order, success));
+    }
+
+    private void RefuelShip(ShipOrder order, int index, ShipMotionAdapter target)
+    {
+        // Only turns precede this phase. Positions are unchanged, but earlier requests can consume stock.
+        var tanker = tick.Tanker!;
+        var source = new TankerAdapter(tanker);
+        var distance = double.Hypot(target.X - tanker.X, target.Y - tanker.Y);
+        var command = rules.Refuel(target, source, distance);
+        if (!command.Execute())
+        {
+            events.Add(ForOrder(order, BattleEventKind.OrderRejected, command.RejectionReason));
+            return;
+        }
+
+        draft[index] = target.Snapshot();
+        tick.Tanker = source.Snapshot();
+        events.Add(ForOrder(order, BattleEventKind.ShipRefueled) with { FuelTransferred = command.Transferred });
     }
 
     private void FireRocket(ShipOrder order, int index)

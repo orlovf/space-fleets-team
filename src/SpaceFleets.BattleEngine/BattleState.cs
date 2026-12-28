@@ -109,7 +109,7 @@ public sealed class BattleState
     {
         try
         {
-            var draft = new TickDraft(Ships, runs);
+            var draft = new TickDraft(Ships, runs, CurrentSnapshot.Tanker);
             var (snapshot, nextFlights) = new MotionStep(Ready, rules, draft).Execute(batch, flights, clock);
             if (snapshot.Result is not null)
                 Orders.Seal();

@@ -4,8 +4,9 @@ using SpaceFleets.Contracts;
 namespace SpaceFleets.BattleEngine;
 
 // Only the step owns these copies. Commands see a disposable action adapter, never this draft.
-internal sealed class TickDraft(ShipSnapshot[] ships, MotionRun[] runs)
+internal sealed class TickDraft(ShipSnapshot[] ships, MotionRun[] runs, TankerSnapshot? tanker = null)
 {
+    internal TankerSnapshot? Tanker { get; set; } = tanker;
     internal ShipSnapshot[] Ships { get; } = (ShipSnapshot[])ships.Clone();
     internal MotionRun[] Runs { get; } = (MotionRun[])runs.Clone();
     internal List<BattleEvent> Events { get; } = new();

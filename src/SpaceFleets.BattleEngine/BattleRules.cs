@@ -14,8 +14,15 @@ public sealed class BattleRules
         [new RuleDefinition("missiles", 1, [new RuleParameter("capacity", "10", "rockets")])]);
     public static RuleProfile FuelMissilesProfile { get; } = new(new RuleProfileKey("extended-fuel-missiles", 1),
         2, 1200, [.. FuelProfile.Rules, .. MissilesProfile.Rules]);
+    private static readonly RuleDefinition RefuelRule = new("refuel", 1,
+        [new RuleParameter("range", "100", "distance"), new RuleParameter("stock", "300", "units"),
+            new RuleParameter("transfer", "30", "units")]);
+    public static RuleProfile FuelRefuelProfile { get; } = new(new RuleProfileKey("extended-fuel-refuel", 1),
+        2, 1200, [.. FuelProfile.Rules, RefuelRule]);
+    public static RuleProfile FuelMissilesRefuelProfile { get; } = new(new RuleProfileKey("extended-fuel-missiles-refuel", 1),
+        2, 1200, [.. FuelMissilesProfile.Rules, RefuelRule]);
     public static ImmutableArray<RuleProfile> Profiles { get; } =
-        [MotionCommands.BasicProfile, FuelProfile, MissilesProfile, FuelMissilesProfile];
+        [MotionCommands.BasicProfile, FuelProfile, MissilesProfile, FuelMissilesProfile, FuelRefuelProfile, FuelMissilesRefuelProfile];
 
     public RuleProfile Profile { get; }
     public MotionCommands Commands { get; }
@@ -23,10 +30,12 @@ public sealed class BattleRules
     private readonly ActionPipeline<ShipMotionAdapter> movement;
     private readonly int? initialFuel;
     private readonly int? initialMissiles;
+    private readonly RefuelSettings? refuel;
     private readonly ActionPipeline<FireContext> shots;
 
     private BattleRules(RuleProfile profile, MotionCommands commands,
-        ActionPipeline<ShipMotionAdapter> movement, ActionPipeline<FireContext> shots, int? initialFuel, int? initialMissiles)
+        ActionPipeline<ShipMotionAdapter> movement, ActionPipeline<FireContext> shots, int? initialFuel,
+        int? initialMissiles, RefuelSettings? refuel)
     {
         Profile = profile;
         Commands = commands;
@@ -34,7 +43,11 @@ public sealed class BattleRules
         this.shots = shots;
         this.initialFuel = initialFuel;
         this.initialMissiles = initialMissiles;
+        this.refuel = refuel;
     }
+
+    internal RefuelCommand Refuel(IFuelTank tank, IFuelSource source, double distance) =>
+        new(tank, source, distance, initialFuel!.Value, refuel!);
 
     internal ICommand Move(ShipMotionAdapter target, BattleWorldSettings field) =>
         movement.Compose(target, () => Commands.Move(target, field));
@@ -54,12 +67,12 @@ public sealed class BattleRules
     public static bool Supports(RuleProfile profile) => Find(profile) is not null;
 
     public static BattleRules Build(RuleProfile profile, MotionCommands commands, FuelSettings? fuel = null,
-        MissileSettings? missiles = null) =>
-        Build(profile, commands, [], [], fuel, missiles);
+        MissileSettings? missiles = null, RefuelSettings? refuel = null) =>
+        Build(profile, commands, [], [], fuel, missiles, refuel);
 
     internal static BattleRules Build(RuleProfile profile, MotionCommands commands,
         ActionPart<ShipMotionAdapter>[] movement, ActionPart<FireContext>[] shots, FuelSettings? fuel = null,
-        MissileSettings? missiles = null)
+        MissileSettings? missiles = null, RefuelSettings? refuel = null)
     {
         ArgumentNullException.ThrowIfNull(commands);
         ArgumentNullException.ThrowIfNull(profile);
@@ -88,7 +101,12 @@ public sealed class BattleRules
                 new("missiles", 0, target => new CheckMissilesCommand(target)),
                 new("missiles", 0, target => new DebitMissileCommand(target), Writes: "missiles")];
         }
-        return new BattleRules(registered, commands, new(movement), new(shots), fuel?.Capacity, missiles?.Capacity);
+        var source = registered.Rules.SingleOrDefault(r => r.RuleId == "refuel");
+        var expectedRefuel = source is null ? null : RefuelSettings.Parse(source);
+        refuel ??= expectedRefuel;
+        if (refuel != expectedRefuel)
+            throw new NotSupportedException("Refuel settings do not match the selected profile.");
+        return new BattleRules(registered, commands, new(movement), new(shots), fuel?.Capacity, missiles?.Capacity, refuel);
     }
 
     internal bool Matches(BattleReady ready)
@@ -105,8 +123,8 @@ public sealed class BattleRules
             return false;
         }
 
-        // No executable profile includes a tanker yet. Inspection at tick zero remains available.
-        return ready.Tanker is null && ready.Ships.All(MatchesInitialResources);
+        var tanker = refuel is null ? null : new TankerSnapshot(ready.Settings.Width / 2, ready.Settings.Height / 2, refuel.Stock);
+        return ready.Tanker == tanker && ready.Ships.All(MatchesInitialResources);
     }
 
     private bool MatchesInitialResources(ShipSnapshot ship) =>
