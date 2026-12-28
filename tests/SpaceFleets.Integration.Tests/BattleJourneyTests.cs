@@ -39,14 +39,7 @@ public sealed class BattleJourneyTests
         }
         flow.AssertBusy(battle);
         var final = host.Advance(id, 28);
-        Assert.Contains(snapshots[1].Events, e => e.Kind == BattleEventKind.ShipFired);
-        Assert.Contains(snapshots[1].Events, e => e.Kind == BattleEventKind.ShipTurned);
-        Assert.Contains(snapshots[2].Events, e => e.Kind == BattleEventKind.MovementStarted);
-        Assert.Contains(snapshots[3].Events, e => e.Kind == BattleEventKind.OrderRejected);
-        Assert.Contains(final.Events, e => e.Kind == BattleEventKind.ObjectsDestroyed);
-        Assert.Contains(final.Events, e => e.Kind == BattleEventKind.WinnerDetermined);
-        Assert.Contains(final.Events, e => e.Kind == BattleEventKind.BattleEnded);
-        var expected = new BattleResult(id, battle.Participants, battle.SelectedProfile.Key, 28,
+        var expected = new BattleResult(id, battle.Participants, new RuleProfileKey("basic", 2), 28,
             BattleResultReason.Elimination, battle.Participants[0].FleetId, flow.Now);
         Assert.Equal(expected, final.Result);
         Assert.Equal(new BattleCompletion(new BattleTermination(id, BattleEndReason.Victory), final),
@@ -60,8 +53,44 @@ public sealed class BattleJourneyTests
         Assert.Equal(29, snapshots.Count);
         AssertReleased(flow, battle);
 
+        for (var tick = 0; tick <= 28; tick++)
+            RuleJourney.AssertFrame(ExpectedFrame(expected, packets, tick), snapshots[tick]);
+
         var ready = BattleReadyMapper.FromWorld(BattleWorld.Create(battle, options));
         Replay(ready, [.. packets], [.. snapshots], expected);
+    }
+
+    private static BattleSnapshot ExpectedFrame(BattleResult result, List<Packet> packets, int tick)
+    {
+        Guid OrderId(int step, int side) => Assert.Single(packets[2 * (step - 1) + side].Orders).OrderId;
+        var left = result.Participants[0];
+        var right = result.Participants[1];
+        var shooter = new ShipSnapshot(new ShipId(left.FleetId, 1), left.PlayerId,
+            150 + 5 * Math.Max(tick - 1, 0), 300, 0, tick < 2 ? 0 : 50, 20, true, null);
+        var target = new ShipSnapshot(new ShipId(right.FleetId, 1), right.PlayerId,
+            850, 300, tick == 0 ? 180 : 270, 0, 20, tick < 28, null);
+        var frame = new BattleSnapshot(result.BattleId, tick, [shooter, target]);
+        if (tick == 0)
+            return frame;
+
+        var events = new List<BattleEvent>();
+        if (tick == 1)
+        {
+            events.Add(new(BattleEventKind.ShipTurned, target.Id, right.PlayerId, OrderId(1, 1)));
+            events.Add(new(BattleEventKind.ShipFired, shooter.Id, left.PlayerId, OrderId(1, 0)));
+        }
+        if (tick == 2)
+            events.Add(new(BattleEventKind.MovementStarted, shooter.Id, left.PlayerId, OrderId(2, 0)));
+        if (tick == 3)
+            events.Add(new(BattleEventKind.OrderRejected, target.Id, right.PlayerId, OrderId(3, 1),
+                OrderRejectionReason.InvalidTurn));
+
+        var final = tick == 28;
+        var path = RuleMatrixExpected.WinningShot(result.BattleId, shooter, OrderId(1, 0),
+            150 + 25 * (tick - 1), final);
+        frame = frame with { RocketPaths = [path], Rockets = final ? [] : [path.End], Result = final ? result : null };
+        RuleMatrixExpected.FinishEvents(events, target.Id, frame.Result, frame);
+        return frame with { Events = [.. events] };
     }
 
     private static void Replay(BattleReady ready, ImmutableArray<Packet> packets,
