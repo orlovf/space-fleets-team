@@ -37,6 +37,7 @@
 - [Приказ заправки, нейтральный заправщик и квоты приёма](../docs/ai/CONTRACTS.md#f05-refuel-orders)
 - [Передача топлива, причины отказа и совместная фиксация остатков](../docs/ai/CONTRACTS.md#f05-refuel)
 - [Геометрия летящего тела и адаптация ракетного пути](../docs/ai/CONTRACTS.md#f05-contact-paths)
+- [Расписание, рождение и полёт метеоритов](../docs/ai/CONTRACTS.md#f05-meteor-flight)
 - [Журнал промптов](../docs/ai/PROMPTS.md)
 - [Правила рабочего процесса](../docs/ai/rules/workflow.md)
 - [Критерии готовности](../docs/ai/rules/definition-of-done.md)

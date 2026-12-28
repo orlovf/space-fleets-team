@@ -12,6 +12,7 @@ public sealed class BattleState
     private readonly TimeProvider clock;
     private readonly Action<BattleResult>? onCompleted;
     private ImmutableArray<RocketFlight> flights = [];
+    private ImmutableArray<MeteorFlight> meteors = [];
     private MotionRun[] runs;
     internal bool Advancing { get; private set; }
 
@@ -109,13 +110,14 @@ public sealed class BattleState
     {
         try
         {
-            var draft = new TickDraft(Ships, runs, CurrentSnapshot.Tanker);
+            var draft = new TickDraft(Ships, runs, CurrentSnapshot.Tanker) { Meteors = meteors };
             var (snapshot, nextFlights) = new MotionStep(Ready, rules, draft).Execute(batch, flights, clock);
             if (snapshot.Result is not null)
                 Orders.Seal();
             Ships = draft.Ships;
             runs = draft.Runs;
             flights = nextFlights;
+            meteors = draft.Meteors;
             CurrentSnapshot = snapshot;
         }
         catch

@@ -30,12 +30,13 @@ public sealed class BattleRules
     private readonly ActionPipeline<ShipMotionAdapter> movement;
     private readonly int? initialFuel;
     private readonly int? initialMissiles;
+    internal MeteorSchedule? Meteors { get; }
     private readonly RefuelSettings? refuel;
     private readonly ActionPipeline<FireContext> shots;
 
     private BattleRules(RuleProfile profile, MotionCommands commands,
         ActionPipeline<ShipMotionAdapter> movement, ActionPipeline<FireContext> shots, int? initialFuel,
-        int? initialMissiles, RefuelSettings? refuel)
+        int? initialMissiles, RefuelSettings? refuel, MeteorSchedule? meteors)
     {
         Profile = profile;
         Commands = commands;
@@ -44,6 +45,7 @@ public sealed class BattleRules
         this.initialFuel = initialFuel;
         this.initialMissiles = initialMissiles;
         this.refuel = refuel;
+        Meteors = meteors;
     }
 
     internal RefuelCommand Refuel(IFuelTank tank, IFuelSource source, double distance) =>
@@ -72,7 +74,7 @@ public sealed class BattleRules
 
     internal static BattleRules Build(RuleProfile profile, MotionCommands commands,
         ActionPart<ShipMotionAdapter>[] movement, ActionPart<FireContext>[] shots, FuelSettings? fuel = null,
-        MissileSettings? missiles = null, RefuelSettings? refuel = null)
+        MissileSettings? missiles = null, RefuelSettings? refuel = null, MeteorSchedule? meteors = null)
     {
         ArgumentNullException.ThrowIfNull(commands);
         ArgumentNullException.ThrowIfNull(profile);
@@ -106,7 +108,7 @@ public sealed class BattleRules
         refuel ??= expectedRefuel;
         if (refuel != expectedRefuel)
             throw new NotSupportedException("Refuel settings do not match the selected profile.");
-        return new BattleRules(registered, commands, new(movement), new(shots), fuel?.Capacity, missiles?.Capacity, refuel);
+        return new BattleRules(registered, commands, new(movement), new(shots), fuel?.Capacity, missiles?.Capacity, refuel, meteors);
     }
 
     internal bool Matches(BattleReady ready)
@@ -117,6 +119,7 @@ public sealed class BattleRules
         try
         {
             ready.Settings.Validate();
+            Meteors?.Validate(ready.Settings);
         }
         catch (ArgumentException)
         {
