@@ -11,7 +11,7 @@ public enum BattleEventKind
 
 public enum BattleStatus { Active, Finished }
 
-public enum DestructionCause { RocketImpact }
+public enum DestructionCause { RocketImpact, MeteorImpact }
 
 public sealed record BattleEvent(BattleEventKind Kind, ShipId? ShipId = null, PlayerId? PlayerId = null,
     Guid? OrderId = null, OrderRejectionReason? Reason = null)
