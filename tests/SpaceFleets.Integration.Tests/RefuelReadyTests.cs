@@ -49,16 +49,25 @@ public sealed class RefuelReadyTests
     }
 
     [Fact]
-    public void PreparedTankerCannotEnablePublicExecutionOrLeakIntoAFuelBattle()
+    public void AlteredRefuelRuleCannotExecuteOrLeakIntoAFuelBattle()
     {
         var flow = new BattleFlow();
-        var profile = WithTanker();
+        var supported = WithTanker();
+        var rule = supported.Rules.Single(r => r.RuleId == "refuel");
+        var forged = rule with
+        {
+            Parameters = [.. rule.Parameters.Select(p => p.Name == "transfer" ? p with { Value = "31" } : p)]
+        };
+        var profile = supported with { Rules = [.. LocalBattleSetup.Fuel.Rules, forged] };
         var battle = flow.CreateBattle() with { SelectedProfile = profile };
         var options = new BattleSetupOptions();
         var ready = BattleReadyMapper.FromWorld(BattleWorld.Create(battle, options));
         var state = new BattleState(ready);
-        Assert.DoesNotContain(BattleRules.Profiles, p => p.Rules.Any(r => r.RuleId == "refuel"));
-        Assert.False(LocalBattleSetup.Profiles.AreAcceptedProfilesValid([profile.Key]));
+        Assert.True(BattleRules.Supports(supported));
+        Assert.True(LocalBattleSetup.Profiles.AreAcceptedProfilesValid([profile.Key]));
+        Assert.False(BattleRules.Supports(profile));
+        Assert.False(BattleRules.Supports(supported with { Rules = [rule] }));
+        Assert.False(LocalBattleSetup.Profiles.AreAcceptedProfilesValid([new RuleProfileKey("extended-refuel", 1)]));
         var bots = new BotCatalog(new Dictionary<BotRef, Func<IBattleBot>>
         {
             [battle.Participants[0].Bot] = () => new LocalTestBot(),
@@ -80,5 +89,16 @@ public sealed class RefuelReadyTests
         Assert.Null(active.InitialSnapshot.Tanker);
         Assert.Null(active.Advance(1).Tanker);
         Assert.Equal(new TankerSnapshot(500, 300, 300), state.CurrentSnapshot.Tanker);
+    }
+
+    [Fact]
+    public void ReplayRequiresTheExactInitialTankerForTheProfile()
+    {
+        var battle = new BattleFlow().CreateBattle() with { SelectedProfile = WithTanker() };
+        var ready = BattleReadyMapper.FromWorld(BattleWorld.Create(battle, new BattleSetupOptions()));
+        var tanker = Assert.IsType<TankerSnapshot>(ready.Tanker);
+        Assert.Throws<NotSupportedException>(() => BattleState.ForReplay(ready with { Tanker = null }));
+        Assert.Throws<NotSupportedException>(() => BattleState.ForReplay(ready with { Tanker = tanker with { Stock = 299 } }));
+        Assert.Throws<NotSupportedException>(() => BattleState.ForReplay(ready with { Tanker = tanker with { X = 501 } }));
     }
 }
