@@ -40,6 +40,7 @@
 - [Расписание, рождение и полёт метеоритов](../docs/ai/CONTRACTS.md#f05-meteor-flight)
 - [Общая хронология ударов ракет и метеоритов, 12 профилей боя](../docs/ai/CONTRACTS.md#f05-meteor-contacts)
 - [Матрица 12+4, независимые расчёты и повтор полного боя без ботов](../swarm-report/f05-integration.md)
+- [История встреч, регистрация и запись результата по BattleId](../docs/ai/CONTRACTS.md#f06-history)
 - [Журнал промптов](../docs/ai/PROMPTS.md)
 - [Правила рабочего процесса](../docs/ai/rules/workflow.md)
 - [Критерии готовности](../docs/ai/rules/definition-of-done.md)
