@@ -4,5 +4,6 @@
     <ProjectReference Include="../SpaceFleets.BattleInit/SpaceFleets.BattleInit.csproj" />
     <ProjectReference Include="../SpaceFleets.Contracts/SpaceFleets.Contracts.csproj" />
     <ProjectReference Include="../SpaceFleets.Matchmaking/SpaceFleets.Matchmaking.csproj" />
+    <InternalsVisibleTo Include="SpaceFleets.LocalHost.Tests" />
   </ItemGroup>
 </Project>
